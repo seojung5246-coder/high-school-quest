@@ -143,7 +143,7 @@ export function Arcade() {
 }
 
 /** 3D 게임: 설명을 보고 시작하면 게임 화면을 불러온다 */
-function Go3D({ how, type, char, name, onEnd }: { how: string; type: Type3D; char: 'boy' | 'girl' | 'robot'; name: string; onEnd: (score: number) => void }) {
+function Go3D({ how, type, char, name, onEnd }: { how: string; type: Type3D; char: import('../types').CharId; name: string; onEnd: (score: number) => void }) {
   const [on, setOn] = useState(false)
   if (!on) return <Ready how={how} onGo={() => setOn(true)} />
   return <Suspense fallback={<p className="mt-4 text-center font-bold">🎮 게임을 불러오는 중…</p>}><Play3D type={type} char={char} name={name} onEnd={onEnd} /></Suspense>

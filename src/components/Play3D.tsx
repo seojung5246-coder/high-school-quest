@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { CharId } from '../types'
-import { dispose, label, mesh, person, std } from './City3D'
+import { dispose, figure, label, mesh, person, std } from './City3D'
 import { play } from '../lib/sound'
 
 /**
@@ -83,11 +83,9 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
     const tint = (m: THREE.Object3D, c: string) => ((m as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(c)
 
     // 내 캐릭터
-    const BODY: Record<CharId, string> = { boy: '#3f5bd9', girl: '#3ecfae', robot: '#9b8af0' }
-    const me = person(BODY[char], char === 'robot')
-    me.add(mesh(new THREE.BoxGeometry(1.1, 1.3, 0.5), std('#ff7e6b'), 0, 1.6, -0.95))
+    const me = figure(char)
     const tag = label(name || '나', { bg: 'rgba(31,42,92,.9)', fg: '#ffffff', h: 1.2 })
-    tag.position.set(0, 5.2, 0)
+    tag.position.set(0, 5.8, 0)
     me.add(tag)
     me.scale.setScalar(0.8)
     scene.add(me)

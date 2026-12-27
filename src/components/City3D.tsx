@@ -101,8 +101,6 @@ function building(b: City3DProps['buildings'][number]) {
   return g
 }
 
-const NPC_COLORS = ['#ff9f6e', '#7c9cff', '#f7c948', '#6fd3a8', '#c79bff', '#ff8fb3', '#5ec4e8']
-
 export function person(body: string, robot = false) {
   const g = new THREE.Group()
   g.add(mesh(new THREE.CylinderGeometry(0.75, 1.0, 2.2, 16), std(body), 0, 1.3, 0))
@@ -117,6 +115,25 @@ export function person(body: string, robot = false) {
     g.add(mesh(new THREE.SphereGeometry(0.99, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.48), std('#3a2a22'), 0, 3.28, -0.06, false))
     for (const x of [-0.33, 0.33]) g.add(mesh(new THREE.SphereGeometry(0.1, 8, 8), std('#1f2a5c'), x, 3.2, 0.9, false))
   }
+  return g
+}
+
+const FIG_ASPECT: Record<CharId, number> = { boy: 0.43, boy2: 0.388, girl: 0.466, girl2: 0.395, girl3: 0.314, robot: 0.778 }
+const FIG_IDS = Object.keys(FIG_ASPECT) as CharId[]
+
+/** 캐릭터 그림을 세워 놓은 3D 인물 (항상 화면을 바라본다) */
+export function figure(char: CharId, height = 5) {
+  const g = new THREE.Group()
+  const tex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}chars/${char}.webp`)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const h = char === 'robot' ? height * 0.8 : height
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.2 }))
+  sp.center.set(0.5, 0)
+  sp.scale.set(h * FIG_ASPECT[char], h, 1)
+  g.add(sp)
+  const sh = mesh(new THREE.CircleGeometry(0.95, 20), new THREE.MeshBasicMaterial({ color: '#10163a', transparent: true, opacity: 0.22, depthWrite: false }), 0, 0.05, 0, false)
+  sh.rotation.x = -Math.PI / 2
+  g.add(sh)
   return g
 }
 
@@ -227,7 +244,7 @@ export default function City3D(props: City3DProps) {
       [[80, 236], [1120, 236]], [[1120, 276], [80, 276]], [[400, 230], [400, 560]], [[800, 560], [800, 230]],
       [[80, 556], [1120, 556]], [[90, 830], [1110, 830]], [[1110, 860], [90, 860]], [[300, 820], [300, 1270]], [[900, 1270], [900, 820]], [[100, 1245], [1100, 1245]],
     ] as [number, number][][]).map((path, i) => {
-      const g = person(['#f7a8b8', '#8fd3f4', '#ffd58a', '#b8e986', '#d4b5ff', '#ffb38a'][i % 6])
+      const g = figure(FIG_IDS[i % 5])
       g.scale.setScalar(0.85)
       scene.add(g)
       const [a, b] = path
@@ -273,11 +290,9 @@ export default function City3D(props: City3DProps) {
     scene.add(beacon)
 
     // 내 캐릭터
-    const BODY: Record<CharId, string> = { boy: '#3f5bd9', girl: '#3ecfae', robot: '#9b8af0' }
-    const me = person(BODY[live.current.char], live.current.char === 'robot')
-    me.add(mesh(new THREE.BoxGeometry(1.1, 1.3, 0.5), std('#ff7e6b'), 0, 1.6, -0.95))
+    const me = figure(live.current.char)
     const tag = label(live.current.name || '나', { bg: 'rgba(31,42,92,.9)', fg: '#ffffff', h: 1.5 })
-    tag.position.set(0, 5.4, 0)
+    tag.position.set(0, 6, 0)
     me.add(tag)
     const ring = mesh(new THREE.RingGeometry(1.2, 1.5, 32), new THREE.MeshBasicMaterial({ color: '#3ecfae', transparent: true, opacity: 0.8 }), 0, 0.08, 0, false)
     ring.rotation.x = -Math.PI / 2
@@ -458,13 +473,13 @@ export default function City3D(props: City3DProps) {
     for (const b of p.buildings) { const g = building(b); d.fade.push(g); d.group.add(g) }
 
     p.npcs.forEach((n, i) => {
-      const g = person(NPC_COLORS[i % NPC_COLORS.length])
+      const g = figure(FIG_IDS[(i + 2) % 5])
       g.position.set(n.x * S, 0, n.y * S)
       const name = label(`${n.face} ${n.name}`, { h: 1.5 })
-      name.position.set(0, 5.3, 0)
+      name.position.set(0, 6, 0)
       const mark = label(n.done ? '✓' : '!', { bg: n.done ? '#3ecfae' : '#ffffff', fg: n.done ? '#0f1533' : '#f43f5e', h: 1.5, size: 60 })
-      mark.position.set(0, 7, 0)
-      mark.userData = { baseY: 7, phase: i }
+      mark.position.set(0, 7.7, 0)
+      mark.userData = { baseY: 7.7, phase: i }
       if (!n.done) d.bob.push(mark)
       g.add(name, mark)
       g.userData = { kind: 'npc', id: n.id }

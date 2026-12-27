@@ -481,7 +481,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
           </>}
 
           {/* 나의 캐릭터 */}
-          <div className="pointer-events-none absolute z-10" style={{ left: pos.x - 26, top: pos.y - 56, width: 52 }}>
+          <div className="pointer-events-none absolute z-10" style={{ left: pos.x - 26, top: pos.y - 66, width: 52 }}>
             <div className="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-navy-900/85 px-2 py-0.5 text-[11px] font-black text-white">{s.profile?.name}</div>
             <div className="absolute bottom-0 left-1/2 h-2.5 w-9 -translate-x-1/2 rounded-full bg-navy-950/25" />
             <div style={{ transform: left ? 'scaleX(-1)' : undefined }}><Character id={s.profile?.char ?? 'boy'} size={52} level={levelOf(xp).lv} className={walking ? 'anim-walk' : ''} /></div>

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import { Character, CHAR_NAMES } from '../components/Character'
+import { Character, CHAR_NAMES, CHAR_IDS, CHAR_KIND, charSrc } from '../components/Character'
 import type { CharId } from '../types'
 import { play } from '../lib/sound'
 
-const CHARS: CharId[] = ['boy', 'girl', 'robot']
+const CHARS = CHAR_IDS
 
 export default function Start() {
   const { set, go, award } = useStore()
@@ -25,17 +25,13 @@ export default function Start() {
   return (
     <main className="mx-auto max-w-5xl px-3 pb-12 pt-6">
       <section className="clay-dark relative overflow-hidden p-6 sm:p-9">
-        <div className="relative z-10 max-w-xl sm:pr-40 lg:pr-0">
+        <div className="relative z-10 max-w-xl sm:max-w-[54%]">
           <span className="rounded-full bg-mint-500 px-3 py-1 text-sm font-black text-navy-950">중학생을 위한 고교학점제 게임</span>
           <h1 className="mt-3 text-4xl font-black leading-tight sm:text-5xl">HIGH SCHOOL<br /><span className="text-mint-300">QUEST</span></h1>
           <p className="mt-2 text-xl font-bold text-lav-300">나의 고등학교, 내가 설계한다!</p>
           <p className="mt-3 text-navy-100">6개의 미션을 완료하고 나만의 고등학교 생활 설계서를 완성해요. 회원가입 없이 바로 시작할 수 있어요.</p>
         </div>
-        <div className="pointer-events-none absolute -bottom-3 right-2 hidden items-end sm:flex">
-          <Character id="girl" size={120} className="anim-float" />
-          <Character id="robot" size={150} level={4} className="anim-float -mx-5" />
-          <Character id="boy" size={120} className="anim-float" />
-        </div>
+        <img src={charSrc('group')} alt="" draggable={false} className="pointer-events-none absolute -bottom-1 right-0 hidden w-[46%] max-w-[430px] sm:block" />
       </section>
 
       <section className="clay mt-5 p-5 sm:p-7">
@@ -52,13 +48,13 @@ export default function Start() {
         </div>
 
         <h3 className="mt-6 font-bold">나의 캐릭터 선택</h3>
-        <div className="mt-2 grid grid-cols-3 gap-3">
+        <div className="mt-2 grid grid-cols-3 gap-3 lg:grid-cols-6">
           {CHARS.map((c) => (
             <button key={c} type="button" onClick={() => { setChar(c); play('click') }} aria-pressed={char === c}
               className={`rounded-3xl border-4 bg-ivory p-2 transition sm:p-4 ${char === c ? 'border-mint-500 bg-mint-100 shadow-lg' : 'border-transparent'}`}>
               <div className="flex justify-center"><Character id={c} size={96} className={char === c ? 'anim-float' : ''} /></div>
               <div className="mt-1 font-black">{CHAR_NAMES[c]}</div>
-              <div className="text-sm text-navy-500">{c === 'boy' ? '남학생' : c === 'girl' ? '여학생' : '로봇 가이드'}</div>
+              <div className="text-sm text-navy-500">{CHAR_KIND[c]}</div>
             </button>
           ))}
         </div>
