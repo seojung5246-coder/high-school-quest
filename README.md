@@ -41,30 +41,13 @@ npm run preview
 
 `npm run build`는 타입 검사 후 `dist` 폴더에 배포용 파일을 만듭니다.
 
-## 2. Vercel 배포
+## 2. 배포 (Netlify)
 
-배포 설정은 이미 들어 있습니다 (`vercel.json`: Vite, `npm run build`, 출력 폴더 `dist`, 검색 엔진 노출 방지 헤더).
-
-**방법 A – 명령어 (가장 간단, GitHub 불필요)**
-
-처음 한 번: 이 폴더에서 아래 명령을 실행하고, 브라우저에서 Vercel 로그인(가입) → 질문에는 Enter로 기본값을 고릅니다.
-
-```powershell
-npx vercel
-```
-
-실제 주소로 올리기 (수정한 뒤 다시 올릴 때도 같은 명령, 또는 `deploy.bat` 더블클릭):
-
-```powershell
-npx vercel --prod
-```
-
-**방법 B – GitHub 연결**
-
-1. 이 폴더를 GitHub 저장소에 올립니다.
-2. <https://vercel.com> → Add New → Project → 저장소 선택 → Deploy (설정은 자동 인식)
-
-올린 뒤에는 학교 기기·학교 와이파이에서 주소가 열리는지 꼭 확인하세요.
+- 주소: https://high-school-quest.netlify.app
+- GitHub 저장소 `seojung5246-coder/high-school-quest`(비공개)의 `main` 브랜치와 연결되어 있습니다.
+- 내용을 고친 뒤 `deploy.bat`을 더블클릭하면(또는 `git add -A`, `git commit -m "수정"`, `git push`) 1~2분 뒤 자동으로 다시 배포됩니다.
+- 빌드 설정과 검색 노출 차단(`X-Robots-Tag: noindex`)은 `netlify.toml`에 있습니다.
+- `vercel.json`은 나중에 Vercel로 옮길 때를 위한 설정입니다(현재 사용 안 함).
 
 ## 3. 미션 구성
 
