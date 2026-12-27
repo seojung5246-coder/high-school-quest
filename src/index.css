@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-950: #0f1533;
+  --color-navy-900: #161e45;
+  --color-navy-800: #1f2a5c;
+  --color-navy-700: #2c3a7a;
+  --color-navy-500: #5565b0;
+  --color-navy-300: #a4aedb;
+  --color-navy-100: #e6e9f6;
+  --color-mint-600: #24b796;
+  --color-mint-500: #3ecfae;
+  --color-mint-300: #8fe6d0;
+  --color-mint-100: #dcf7f0;
+  --color-lav-600: #7c6ae0;
+  --color-lav-500: #9b8af0;
+  --color-lav-300: #c6bbf7;
+  --color-lav-100: #eeeafd;
+  --color-ivory: #fbf7ee;
+  --color-ivory-dark: #f0e8d6;
+  --font-sans: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+}
+
+html { font-size: 17px; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--color-navy-900);
+  background:
+    radial-gradient(900px 500px at 10% -10%, rgba(155, 138, 240, .28), transparent 60%),
+    radial-gradient(800px 480px at 100% 0%, rgba(62, 207, 174, .25), transparent 60%),
+    var(--color-ivory);
+  background-attachment: fixed;
+  min-height: 100vh;
+  word-break: keep-all;
+}
+button { cursor: pointer; font-family: inherit; }
+button:disabled { cursor: not-allowed; }
+input, textarea, select { font-family: inherit; font-size: 1rem; }
+
+/* 클레이 느낌 카드 */
+.clay {
+  background: #fff;
+  border-radius: 1.5rem;
+  box-shadow: 0 10px 0 -4px rgba(31, 42, 92, .10), 0 16px 34px -14px rgba(31, 42, 92, .35), inset 0 -6px 12px rgba(31, 42, 92, .05), inset 0 3px 0 rgba(255, 255, 255, .9);
+}
+.clay-dark {
+  background: linear-gradient(160deg, #2c3a7a, #1a2350);
+  color: #fff;
+  border-radius: 1.5rem;
+  box-shadow: 0 16px 34px -14px rgba(15, 21, 51, .6), inset 0 -8px 14px rgba(0, 0, 0, .22), inset 0 3px 0 rgba(255, 255, 255, .14);
+}
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  border: 0; border-radius: 1rem; padding: .7rem 1.2rem; font-weight: 800; font-size: 1rem; line-height: 1.2;
+  transition: transform .08s, box-shadow .08s, filter .15s;
+  box-shadow: 0 5px 0 rgba(15, 21, 51, .22), inset 0 2px 0 rgba(255, 255, 255, .35);
+}
+.btn:hover:not(:disabled) { filter: brightness(1.05); }
+.btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 rgba(15, 21, 51, .22); }
+.btn:disabled { opacity: .45; }
+.btn-mint { background: var(--color-mint-500); color: var(--color-navy-950); }
+.btn-navy { background: var(--color-navy-800); color: #fff; }
+.btn-lav { background: var(--color-lav-500); color: #fff; }
+.btn-ghost { background: #fff; color: var(--color-navy-800); box-shadow: 0 4px 0 rgba(15, 21, 51, .12), inset 0 0 0 2px var(--color-navy-100); }
+.btn-sm { padding: .4rem .75rem; font-size: .85rem; border-radius: .75rem; }
+.field {
+  width: 100%; border: 2px solid var(--color-navy-100); border-radius: .9rem; padding: .6rem .8rem; background: #fff; color: var(--color-navy-900); outline: none;
+}
+.field:focus { border-color: var(--color-mint-500); box-shadow: 0 0 0 4px rgba(62, 207, 174, .22); }
+.chip {
+  display: inline-flex; align-items: center; gap: .3rem; padding: .45rem .8rem; border-radius: 999px; font-weight: 700; font-size: .92rem;
+  background: #fff; border: 2px solid var(--color-navy-100); color: var(--color-navy-800); transition: all .12s;
+}
+.chip.on { background: var(--color-navy-800); border-color: var(--color-navy-800); color: #fff; transform: translateY(-1px); }
+.drop-hot { outline: 3px dashed var(--color-mint-500); outline-offset: 2px; background-color: var(--color-mint-100) !important; }
+.sel-ring { outline: 3px solid var(--color-lav-500); outline-offset: 2px; }
+
+/* 뒤집히는 카드 */
+.flip { perspective: 1000px; }
+.flip-inner { position: relative; width: 100%; height: 100%; transition: transform .55s cubic-bezier(.2, .8, .2, 1); transform-style: preserve-3d; }
+.flip.on .flip-inner { transform: rotateY(180deg); }
+.flip-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 1.25rem; overflow: hidden; }
+.flip-back { transform: rotateY(180deg); }
+
+@keyframes pop { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.08); opacity: 1 } 100% { transform: scale(1) } }
+@keyframes shake { 0%, 100% { transform: translateX(0) } 20%, 60% { transform: translateX(-7px) } 40%, 80% { transform: translateX(7px) } }
+@keyframes floaty { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+@keyframes confetti { 0% { transform: translate3d(0, -10vh, 0) rotate(0) } 100% { transform: translate3d(var(--dx), 105vh, 0) rotate(720deg) } }
+@keyframes rise { from { transform: translateY(12px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(62, 207, 174, .6) } 50% { box-shadow: 0 0 0 12px rgba(62, 207, 174, 0) } }
+@keyframes walk { 0%, 100% { transform: translateY(0) rotate(-3deg) } 50% { transform: translateY(-4px) rotate(3deg) } }
+.anim-walk { animation: walk .32s ease-in-out infinite; transform-origin: 50% 90%; }
+.anim-pop { animation: pop .4s cubic-bezier(.2, .8, .2, 1) both; }
+.anim-shake { animation: shake .35s both; }
+.anim-float { animation: floaty 3.2s ease-in-out infinite; }
+.anim-rise { animation: rise .35s both; }
+.anim-glow { animation: glow 1.6s infinite; }
+.confetti-piece { position: fixed; top: 0; width: 10px; height: 16px; border-radius: 3px; z-index: 60; pointer-events: none; animation: confetti linear forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-pop, .anim-shake, .anim-float, .anim-rise, .anim-glow, .confetti-piece { animation: none !important; }
+  .flip-inner { transition: none; }
+}
+
+/* 인쇄: 선택한 결과물만 A4 가로로 출력 */
+#print-root { display: none; }
+@media print {
+  @page { size: A4 landscape; margin: 0; }
+  body.printing { background: #fff !important; }
+  body.printing #root { display: none !important; }
+  body.printing #print-root { display: block; }
+  body.printing #print-root > * { box-shadow: none !important; border-radius: 0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

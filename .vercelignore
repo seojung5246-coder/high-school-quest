@@ -1,0 +1,4 @@
+node_modules
+dist
+start.bat
+deploy.bat

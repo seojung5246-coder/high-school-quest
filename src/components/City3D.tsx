@@ -1,0 +1,531 @@
+import { useEffect, useRef, type MutableRefObject } from 'react'
+import * as THREE from 'three'
+import type { CharId } from '../types'
+import { GAME_ROADS, GAME_TREES, OX_FIELD, OX_O, OX_X, WORLD } from '../data/campus'
+
+/**
+ * 3D 도시 화면 (three.js)
+ * - 위치 계산·대화·미션 입장은 Campus.tsx가 맡고, 여기서는 같은 좌표(1200 × 760)를 입체로 그리기만 한다.
+ * - 지도 좌표 10 = 3D 거리 1. 지도의 아래쪽(y가 큰 쪽)이 카메라 쪽(+Z)이다.
+ */
+const S = 0.1
+
+export type Pick3D = { kind: 'ground'; x: number; y: number } | { kind: 'door' | 'npc' | 'spot'; id: string }
+
+export interface City3DProps {
+  posRef: MutableRefObject<{ x: number; y: number }>
+  char: CharId
+  name: string
+  buildings: { id: string; x: number; y: number; w: number; h: number; name: string; no: string; color: string; icon: string; open: boolean; done: boolean }[]
+  npcs: { id: string; name: string; face: string; x: number; y: number; done: boolean }[]
+  spots: { id: string; name: string; icon: string; x: number; y: number; done: boolean; game?: boolean }[]
+  coins: { id: string; x: number; y: number }[]
+  far: boolean
+  /** 지금 할 일의 목적지 (지도 좌표). 길 안내 화살표와 빛기둥을 보여 준다 */
+  goal?: { x: number; y: number } | null
+  /** 카메라가 내 캐릭터 둘레를 도는 각도(라디안). 이동 방향 계산에도 쓰이므로 Campus와 함께 쓴다 */
+  yawRef: MutableRefObject<number>
+  /** 화면의 회전 버튼을 누르고 있는 동안 -1 / 1 */
+  spinRef: MutableRefObject<number>
+  /** 화면의 위아래 시선 버튼을 누르고 있는 동안 -1(내려다보기) / 1(올려 보기) */
+  tiltRef: MutableRefObject<number>
+  onPick: (t: Pick3D) => void
+  onFail: () => void
+}
+
+export const std = (color: string | number, o: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o })
+
+export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, shadow = true) {
+  const m = new THREE.Mesh(geo, mat)
+  m.position.set(x, y, z)
+  m.castShadow = shadow
+  m.receiveShadow = true
+  return m
+}
+
+/** 글자 간판 (항상 카메라를 바라보는 스프라이트) */
+export function label(text: string, o: { bg?: string; fg?: string; size?: number; sub?: string; h?: number } = {}) {
+  const size = o.size ?? 44, pad = 18, sub = o.sub
+  const c = document.createElement('canvas')
+  const g = c.getContext('2d')!
+  const font = `900 ${size}px "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`
+  const subFont = `700 ${Math.round(size * 0.6)}px "Pretendard", "Malgun Gothic", sans-serif`
+  g.font = font
+  let w = g.measureText(text).width
+  if (sub) { g.font = subFont; w = Math.max(w, g.measureText(sub).width) }
+  c.width = Math.ceil(w + pad * 2)
+  c.height = Math.ceil(size * 1.35 + (sub ? size * 0.8 : 0) + pad)
+  g.fillStyle = o.bg ?? 'rgba(255,255,255,.92)'
+  g.beginPath(); g.roundRect(0, 0, c.width, c.height, Math.min(c.height / 2, 30)); g.fill()
+  g.fillStyle = o.fg ?? '#1f2a5c'
+  g.textAlign = 'center'; g.textBaseline = 'middle'
+  let y = pad / 2 + size * 0.68
+  if (sub) { g.font = subFont; g.fillText(sub, c.width / 2, pad / 2 + size * 0.4); y = pad / 2 + size * 0.8 + size * 0.62 }
+  g.font = font
+  g.fillText(text, c.width / 2, y)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }))
+  const h = o.h ?? (sub ? 3 : 1.9)
+  sp.scale.set((h * c.width) / c.height, h, 1)
+  return sp
+}
+
+export function dispose(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh
+    m.geometry?.dispose()
+    const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : []
+    for (const mt of mats) { (mt as THREE.SpriteMaterial).map?.dispose(); mt.dispose() }
+  })
+}
+
+/** 미션 건물 */
+function building(b: City3DProps['buildings'][number]) {
+  const g = new THREE.Group()
+  const w = b.w * S, d = b.h * S, H = 7
+  const col = b.open ? b.color : '#9aa1b8'
+  g.position.set((b.x + b.w / 2) * S, 0, (b.y + b.h / 2) * S)
+  g.add(mesh(new THREE.BoxGeometry(w, H, d), std(b.open ? '#fffaf0' : '#d5d8e3'), 0, H / 2, 0))
+  g.add(mesh(new THREE.BoxGeometry(w + 1.2, 1.3, d + 1.2), std(col), 0, H + 0.65, 0))
+  g.add(mesh(new THREE.BoxGeometry(w * 0.55, 1.4, d * 0.55), std(col), 0, H + 2, 0))
+  g.add(mesh(new THREE.BoxGeometry(3.2, 4.4, 0.5), std(col), 0, 2.2, d / 2 + 0.1, false))
+  g.add(mesh(new THREE.BoxGeometry(5.6, 0.4, 2.2), std('#f3e9cf'), 0, 0.2, d / 2 + 1.2, false))
+  const win = std(b.open ? '#bfe9ff' : '#b9bfd0', { roughness: 0.3, emissive: b.open ? '#7cc8ee' : '#000000', emissiveIntensity: 0.25 })
+  for (const x of [-0.36, -0.2, 0.2, 0.36]) g.add(mesh(new THREE.BoxGeometry(w * 0.11, 1.6, 0.3), win, w * x, 4.9, d / 2 + 0.05, false))
+  for (const z of [-0.25, 0.25]) for (const sx of [-1, 1]) g.add(mesh(new THREE.BoxGeometry(0.3, 1.6, d * 0.22), win, (sx * w) / 2, 4.6, d * z, false))
+  const sign = label(`${b.open ? b.icon : '🔒'} ${b.name}`, { sub: `MISSION ${b.no} · ${b.done ? '완료 ✓' : b.open ? '도전!' : '잠김'}`, bg: b.done ? 'rgba(62,207,174,.95)' : b.open ? 'rgba(255,255,255,.95)' : 'rgba(213,216,227,.95)', h: 3.6 })
+  sign.position.set(0, H + 5, d / 2)
+  g.add(sign)
+  g.userData = { kind: 'door', id: b.id, cx: g.position.x, cz: g.position.z, w, d, faded: false }
+  return g
+}
+
+const NPC_COLORS = ['#ff9f6e', '#7c9cff', '#f7c948', '#6fd3a8', '#c79bff', '#ff8fb3', '#5ec4e8']
+
+export function person(body: string, robot = false) {
+  const g = new THREE.Group()
+  g.add(mesh(new THREE.CylinderGeometry(0.75, 1.0, 2.2, 16), std(body), 0, 1.3, 0))
+  g.add(mesh(new THREE.SphereGeometry(0.28, 8, 8), std('#3a4266'), -0.42, 0.22, 0))
+  g.add(mesh(new THREE.SphereGeometry(0.28, 8, 8), std('#3a4266'), 0.42, 0.22, 0))
+  if (robot) {
+    g.add(mesh(new THREE.BoxGeometry(1.7, 1.4, 1.5), std('#e9edf8', { roughness: 0.4 }), 0, 3.15, 0))
+    g.add(mesh(new THREE.BoxGeometry(1.2, 0.6, 0.1), std('#1f2a5c'), 0, 3.2, 0.76, false))
+    g.add(mesh(new THREE.SphereGeometry(0.16, 8, 8), std('#3ecfae', { emissive: '#3ecfae' }), 0, 4.25, 0, false))
+  } else {
+    g.add(mesh(new THREE.SphereGeometry(0.95, 20, 16), std('#ffd9b3'), 0, 3.2, 0))
+    g.add(mesh(new THREE.SphereGeometry(0.99, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.48), std('#3a2a22'), 0, 3.28, -0.06, false))
+    for (const x of [-0.33, 0.33]) g.add(mesh(new THREE.SphereGeometry(0.1, 8, 8), std('#1f2a5c'), x, 3.2, 0.9, false))
+  }
+  return g
+}
+
+export default function City3D(props: City3DProps) {
+  const host = useRef<HTMLDivElement>(null)
+  const live = useRef(props)
+  live.current = props
+  const dynRef = useRef<{ group: THREE.Group; spin: THREE.Object3D[]; bob: THREE.Object3D[]; fade: THREE.Group[] } | null>(null)
+
+  // 한 번만: 장면, 조명, 바닥, 내 캐릭터, 그리기 반복
+  useEffect(() => {
+    const el = host.current!
+    let renderer: THREE.WebGLRenderer
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }) } catch { live.current.onFail(); return }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    el.appendChild(renderer.domElement)
+    renderer.domElement.style.display = 'block'
+    renderer.domElement.style.cursor = 'grab'
+    renderer.domElement.style.touchAction = 'pan-y'
+
+    const scene = new THREE.Scene()
+    scene.background = new THREE.Color('#bfe3ff')
+    scene.fog = new THREE.Fog('#bfe3ff', 70, 190)
+    const camera = new THREE.PerspectiveCamera(48, 1, 0.5, 400)
+    scene.add(new THREE.HemisphereLight('#ffffff', '#a9dfc0', 1.25))
+    const sun = new THREE.DirectionalLight('#fff4dc', 1.7)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(1024, 1024)
+    const sc = sun.shadow.camera
+    sc.left = -50; sc.right = 50; sc.top = 50; sc.bottom = -50; sc.near = 1; sc.far = 160
+    scene.add(sun, sun.target)
+
+    // 바닥과 길 (Campus.tsx의 2D 지도와 같은 위치)
+    const W = WORLD.w * S, D = WORLD.h * S
+    const ground = mesh(new THREE.PlaneGeometry(W + 160, D + 130), std('#b4e3bd'), W / 2, 0, D / 2 - 10, false)
+    ground.rotation.x = -Math.PI / 2
+    ground.userData = { kind: 'ground' }
+    scene.add(ground)
+    const flat = (x: number, y: number, w: number, h: number, color: string, lift = 0.03) => {
+      const m = mesh(new THREE.PlaneGeometry(w * S, h * S), std(color), (x + w / 2) * S, lift, (y + h / 2) * S, false)
+      m.rotation.x = -Math.PI / 2
+      m.userData = { kind: 'ground' }
+      scene.add(m)
+    }
+    const oval = (cx: number, cy: number, rx: number, ry: number, color: string, lift: number) => {
+      const m = mesh(new THREE.CircleGeometry(1, 40), std(color), cx * S, lift, cy * S, false)
+      m.rotation.x = -Math.PI / 2
+      m.scale.set(rx * S, ry * S, 1)
+      m.userData = { kind: 'ground' }
+      scene.add(m)
+    }
+    const ROAD = '#f3e9cf'
+    flat(30, 208, 1140, 96, ROAD); flat(30, 498, 1140, 80, ROAD); flat(352, 208, 96, 370, ROAD, 0.035); flat(752, 208, 96, 370, ROAD, 0.035)
+    oval(600, 640, 170, 100, ROAD, 0.04)
+    oval(195, 670, 135, 60, '#f2a98a', 0.04); oval(195, 670, 85, 30, '#8ed6a0', 0.05)
+
+    // 나무
+    const trunk = std('#a9785a'), leaf = std('#4fb986'), leaf2 = std('#6fd3a0')
+    const tree = (x: number, z: number, k = 1) => {
+      scene.add(mesh(new THREE.CylinderGeometry(0.3 * k, 0.4 * k, 2 * k, 8), trunk, x, k, z))
+      scene.add(mesh(new THREE.SphereGeometry(1.9 * k, 12, 10), leaf, x, 3.3 * k, z))
+      scene.add(mesh(new THREE.SphereGeometry(1.2 * k, 10, 8), leaf2, x + 0.5 * k, 4.6 * k, z + 0.3 * k))
+    }
+    for (const [x, y] of [[40, 24], [380, 60], [420, 140], [780, 70], [820, 150], [1160, 30], [44, 300], [1160, 300], [380, 380], [820, 400], [420, 450], [1150, 560], [360, 700], [820, 700], [36, 580], ...GAME_TREES]) tree(x * S, y * S)
+
+    // 게임 거리: 길, OX 달리기 운동장, 입구 간판
+    for (const [x, y, w, h] of GAME_ROADS) flat(x, y, w, h, ROAD, 0.036)
+    flat(OX_FIELD.x, OX_FIELD.y, OX_FIELD.w, OX_FIELD.h, '#fffaf0', 0.045)
+    flat(OX_O.x, OX_O.y, OX_O.w, OX_O.h, '#8fe3c4', 0.06); flat(OX_X.x, OX_X.y, OX_X.w, OX_X.h, '#ff9aa8', 0.06)
+    const oMark = mesh(new THREE.TorusGeometry(4.6, 0.9, 10, 40), std('#1fa883'), (OX_O.x + OX_O.w / 2) * S, 0.3, (OX_O.y + OX_O.h / 2) * S, false)
+    oMark.rotation.x = -Math.PI / 2
+    scene.add(oMark)
+    for (const r of [Math.PI / 4, -Math.PI / 4]) { const bar = mesh(new THREE.BoxGeometry(12.5, 0.5, 1.8), std('#e11d48'), (OX_X.x + OX_X.w / 2) * S, 0.3, (OX_X.y + OX_X.h / 2) * S, false); bar.rotation.y = r; scene.add(bar) }
+    for (const x of [540, 660]) scene.add(mesh(new THREE.CylinderGeometry(0.35, 0.35, 9, 10), std('#9b8af0'), x * S, 4.5, 80))
+    scene.add(mesh(new THREE.BoxGeometry(14, 2.6, 0.6), std('#9b8af0'), 60, 8.6, 80))
+    const gate = label('🎮 게임 거리', { bg: 'rgba(0,0,0,0)', fg: '#ffffff', h: 2.2 })
+    gate.position.set(60, 8.6, 80.5)
+    scene.add(gate)
+
+    // 도시 풍경: 걸어 다니는 구역 바깥의 건물들 (들어갈 수는 없다)
+    let seed = 7
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    const TOWER = ['#ffd6a5', '#cdb4f6', '#a8d8ff', '#ffc2d1', '#b8f0d0', '#ffe9a8', '#d0d8f0']
+    const towers: { g: THREE.Group; x: number; z: number; w: number; d: number; h: number }[] = []
+    const tower = (x: number, z: number, w: number, d: number, h: number) => {
+      const tg = new THREE.Group()
+      scene.add(tg)
+      towers.push({ g: tg, x, z, w, d, h })
+      tg.add(mesh(new THREE.BoxGeometry(w, h, d), std(TOWER[Math.floor(rnd() * TOWER.length)]), x, h / 2, z))
+      tg.add(mesh(new THREE.BoxGeometry(w * 0.7, 0.8, d * 0.7), std('#8f98c2'), x, h + 0.4, z, false))
+      const win = std('#fff7d6', { emissive: '#ffe9a8', emissiveIntensity: 0.35, roughness: 0.4 })
+      for (let fy = 2.2; fy < h - 1; fy += 2.6) tg.add(mesh(new THREE.BoxGeometry(w * 0.76, 0.9, d + 0.3), win, x, fy, z, false))
+    }
+    for (let x = -24; x < W + 26; x += 9 + rnd() * 3) tower(x, -9 - rnd() * 4, 6 + rnd() * 3, 6, 9 + rnd() * 16)
+    for (let x = -30; x < W + 34; x += 11 + rnd() * 4) tower(x, -24 - rnd() * 6, 8 + rnd() * 3, 7, 16 + rnd() * 22)
+    for (let z = 0; z < D + 6; z += 11 + rnd() * 3) { tower(-10 - rnd() * 3, z, 6, 7 + rnd() * 2, 7 + rnd() * 12); tower(W + 10 + rnd() * 3, z, 6, 7 + rnd() * 2, 7 + rnd() * 12) }
+    for (let z = -4; z < D + 10; z += 13 + rnd() * 4) { tower(-24 - rnd() * 4, z, 8, 9, 14 + rnd() * 18); tower(W + 24 + rnd() * 4, z, 8, 9, 14 + rnd() * 18) }
+    for (let x = -24; x < W + 26; x += 10 + rnd() * 3) tower(x, D + 14 + rnd() * 4, 6 + rnd() * 3, 6, 9 + rnd() * 16)
+    for (let x = -30; x < W + 34; x += 12 + rnd() * 4) tower(x, D + 28 + rnd() * 6, 8 + rnd() * 3, 7, 16 + rnd() * 22)
+    for (let x = -6; x < W + 8; x += 7) { scene.add(mesh(new THREE.BoxGeometry(6, 1, 1), std('#5fbf8f'), x + 3, 0.5, D + 3)); if (Math.round(x) % 2) tree(x + 3, D + 7, 0.9) }
+    // 바깥 도로
+    flat(-80, -62, 1360, 44, '#c9cede', 0.02); flat(-60, -40, 44, 840, '#c9cede', 0.02); flat(1216, -40, 44, 840, '#c9cede', 0.02)
+
+    // ── 살아 있는 도시: 걸어 다니는 사람들, 버스와 자동차, 새, 구름, 분수 물줄기 ──
+    const walkers = ([
+      [[80, 236], [1120, 236]], [[1120, 276], [80, 276]], [[400, 230], [400, 560]], [[800, 560], [800, 230]],
+      [[80, 556], [1120, 556]], [[90, 830], [1110, 830]], [[1110, 860], [90, 860]], [[300, 820], [300, 1270]], [[900, 1270], [900, 820]], [[100, 1245], [1100, 1245]],
+    ] as [number, number][][]).map((path, i) => {
+      const g = person(['#f7a8b8', '#8fd3f4', '#ffd58a', '#b8e986', '#d4b5ff', '#ffb38a'][i % 6])
+      g.scale.setScalar(0.85)
+      scene.add(g)
+      const [a, b] = path
+      return { g, ax: a[0] * S, az: a[1] * S, bx: b[0] * S, bz: b[1] * S, len: Math.hypot(b[0] - a[0], b[1] - a[1]) * S, off: i * 7.3, speed: 4.5 + (i % 3) * 1.2 }
+    })
+    const vehicle = (color: string, long: number, tall: number) => {
+      const g = new THREE.Group()
+      g.add(mesh(new THREE.BoxGeometry(long, tall, 3), std(color), 0, tall / 2 + 0.6, 0))
+      g.add(mesh(new THREE.BoxGeometry(long * 0.86, tall * 0.42, 3.1), std('#cfefff', { roughness: 0.2, emissive: '#9bd8f5', emissiveIntensity: 0.3 }), 0, tall * 0.68 + 0.6, 0, false))
+      for (const x of [-long * 0.3, long * 0.3]) for (const z of [-1.5, 1.5]) { const w = mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.5, 12), std('#2b2f45'), x, 0.7, z, false); w.rotation.x = Math.PI / 2; g.add(w) }
+      scene.add(g)
+      return g
+    }
+    const bus = vehicle('#ffc93c', 9, 3.4), car = vehicle('#ff7e6b', 5, 2), car2 = vehicle('#7c9cff', 5, 2)
+    const birds = [0, 1, 2, 3].map((i) => {
+      const g = new THREE.Group()
+      const wing = std('#ffffff')
+      const l = mesh(new THREE.BoxGeometry(1.4, 0.08, 0.5), wing, -0.7, 0, 0, false), r = mesh(new THREE.BoxGeometry(1.4, 0.08, 0.5), wing, 0.7, 0, 0, false)
+      g.add(l, r)
+      scene.add(g)
+      return { g, l, r, rad: 18 + i * 9, h: 20 + i * 3, sp: 0.35 + i * 0.07, ph: i * 1.7, cx: 40 + i * 14, cz: 40 + i * 18 }
+    })
+    const clouds = [0, 1, 2, 3, 4, 5].map((i) => {
+      const g = new THREE.Group()
+      const white = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, fog: false })
+      for (const [x, y, z, r] of [[0, 0, 0, 5], [5, -0.5, 1, 3.8], [-5, -0.6, -1, 3.6], [1.5, 2, 0, 3.4]]) g.add(mesh(new THREE.SphereGeometry(r, 10, 8), white, x, y, z, false))
+      g.position.set(-60 + i * 48, 44 + (i % 3) * 5, -40 + ((i * 53) % 190))
+      scene.add(g)
+      return g
+    })
+    const jets = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const m = mesh(new THREE.SphereGeometry(0.28, 8, 6), std('#e8fbff', { emissive: '#c9f1fb', emissiveIntensity: 0.6 }), 60, 3, 64, false); scene.add(m); return { m, a: (i / 8) * Math.PI * 2, ph: i / 8 } })
+
+    // 길 안내: 내 캐릭터 앞의 화살표와 목적지의 빛기둥
+    const arrow = new THREE.Group()
+    const aMat = new THREE.MeshBasicMaterial({ color: '#ffb300' })
+    const head = mesh(new THREE.ConeGeometry(1, 1.8, 3), aMat, 0, 0, 1.6, false); head.rotation.x = Math.PI / 2
+    arrow.add(head, mesh(new THREE.BoxGeometry(0.7, 0.3, 1.8), aMat, 0, 0, 0, false))
+    scene.add(arrow)
+    const beacon = new THREE.Group()
+    beacon.add(mesh(new THREE.CylinderGeometry(1.3, 1.3, 26, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd66b', transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }), 0, 13, 0, false))
+    const pin = mesh(new THREE.ConeGeometry(1.2, 2.4, 4), new THREE.MeshBasicMaterial({ color: '#ffb300' }), 0, 10, 0, false); pin.rotation.x = Math.PI
+    beacon.add(pin)
+    scene.add(beacon)
+
+    // 내 캐릭터
+    const BODY: Record<CharId, string> = { boy: '#3f5bd9', girl: '#3ecfae', robot: '#9b8af0' }
+    const me = person(BODY[live.current.char], live.current.char === 'robot')
+    me.add(mesh(new THREE.BoxGeometry(1.1, 1.3, 0.5), std('#ff7e6b'), 0, 1.6, -0.95))
+    const tag = label(live.current.name || '나', { bg: 'rgba(31,42,92,.9)', fg: '#ffffff', h: 1.5 })
+    tag.position.set(0, 5.4, 0)
+    me.add(tag)
+    const ring = mesh(new THREE.RingGeometry(1.2, 1.5, 32), new THREE.MeshBasicMaterial({ color: '#3ecfae', transparent: true, opacity: 0.8 }), 0, 0.08, 0, false)
+    ring.rotation.x = -Math.PI / 2
+    me.add(ring)
+    scene.add(me)
+
+    const dyn = new THREE.Group()
+    scene.add(dyn)
+    dynRef.current = { group: dyn, spin: [], bob: [], fade: [] }
+
+    const resize = () => {
+      const w = el.clientWidth, h = el.clientHeight
+      if (!w || !h) return
+      renderer.setSize(w, h, false)
+      renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+    }
+    const ro = new ResizeObserver(resize)
+    ro.observe(el)
+    resize()
+
+    // 누른 곳 찾기
+    const ray = new THREE.Raycaster(), ptr = new THREE.Vector2()
+    const click = (e: MouseEvent) => {
+      if (dragged) { dragged = false; return }
+      const r = renderer.domElement.getBoundingClientRect()
+      ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
+      ray.setFromCamera(ptr, camera)
+      for (const hit of ray.intersectObjects(scene.children, true)) {
+        let o: THREE.Object3D | null = hit.object
+        while (o && !o.userData.kind) o = o.parent
+        if (!o) continue
+        if (o.userData.kind === 'ground') live.current.onPick({ kind: 'ground', x: hit.point.x / S, y: hit.point.z / S })
+        else live.current.onPick({ kind: o.userData.kind, id: o.userData.id })
+        return
+      }
+    }
+    // 끌어서 시점 돌리기 (끈 직후의 누르기는 걷기로 치지 않는다)
+    const cv = renderer.domElement
+    let drag: { x: number; y: number; moved: boolean } | null = null, dragged = false
+    let pitch = 0 // 기본 시선에서 위아래로 더한 각도. 양수면 더 위에서 내려다본다
+    const pd = (e: PointerEvent) => { drag = { x: e.clientX, y: e.clientY, moved: false }; dragged = false }
+    const pm = (e: PointerEvent) => {
+      if (!drag) return
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+      if (!drag.moved && Math.hypot(dx, dy) < 8) return
+      pitch += dy * 0.005
+      drag.y = e.clientY
+      drag.moved = true; dragged = true
+      live.current.yawRef.current -= dx * 0.008
+      drag.x = e.clientX
+      cv.style.cursor = 'grabbing'
+    }
+    const pu = () => { drag = null; cv.style.cursor = 'grab' }
+    cv.addEventListener('pointerdown', pd); window.addEventListener('pointermove', pm); window.addEventListener('pointerup', pu); window.addEventListener('pointercancel', pu)
+    const turn = new Set<string>()
+    const typing = (e: KeyboardEvent) => ['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)
+    const kd = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (!typing(e) && ['q', 'e', 'r', 'f'].includes(k)) turn.add(k) }
+    const ku = (e: KeyboardEvent) => turn.delete(e.key.toLowerCase())
+    window.addEventListener('keydown', kd); window.addEventListener('keyup', ku)
+    renderer.domElement.addEventListener('click', click)
+
+    let raf = 0, t0 = performance.now()
+    const cam = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3()
+    let px = live.current.posRef.current.x * S, pz = live.current.posRef.current.y * S, face = 0, first = true, step = 0
+    const loop = (t: number) => {
+      const dt = Math.min(0.1, (t - t0) / 1000); t0 = t
+      const p = live.current.posRef.current
+      const nx = p.x * S, nz = p.y * S, dx = nx - px, dz = nz - pz
+      const moving = Math.hypot(dx, dz) > 0.002
+      if (moving) {
+        const target = Math.atan2(dx, dz)
+        let diff = target - face
+        while (diff > Math.PI) diff -= Math.PI * 2
+        while (diff < -Math.PI) diff += Math.PI * 2
+        face += diff * Math.min(1, dt * 12)
+        step += dt * 14
+      }
+      px = nx; pz = nz
+      me.position.set(px, moving ? Math.abs(Math.sin(step)) * 0.35 : 0, pz)
+      me.rotation.y = face
+      const far = live.current.far
+      // 시선 높이: 기본 각도에 위아래 조절을 더하고, 땅에 붙거나 머리 위를 넘지 않게 막는다
+      pitch += ((turn.has('r') ? 1 : 0) - (turn.has('f') ? 1 : 0) - live.current.tiltRef.current) * dt * 1.2
+      const base = far ? 0.66 : 0.46, R = far ? 55 : 28
+      pitch = Math.max(0.1 - base, Math.min(1.45 - base, pitch))
+      const back = R * Math.cos(base + pitch), high = 3.5 + R * Math.sin(base + pitch) - (far ? 0 : 0)
+      live.current.yawRef.current += ((turn.has('q') ? 1 : 0) - (turn.has('e') ? 1 : 0) + live.current.spinRef.current) * dt * 2.2
+      const yaw = live.current.yawRef.current, sy = Math.sin(yaw) * back, cy = Math.cos(yaw) * back
+      want.set(px + sy, high, pz + cy)
+      if (first) { cam.copy(want); first = false } else cam.lerp(want, Math.min(1, dt * 10))
+      camera.position.copy(cam)
+      look.set(cam.x - sy, 3.5, cam.z - cy)
+      camera.lookAt(look)
+      sun.position.set(px + 22, 46, pz + 18); sun.target.position.set(px, 0, pz)
+      const d = dynRef.current!
+      // 카메라와 내 캐릭터 사이를 가리는 건물은 비쳐 보이게(미션 건물) 하거나 숨긴다(풍경 건물)
+      const between = (cx: number, cz: number, w: number, dd: number, h: number) => {
+        for (let f = 0.12; f <= 1; f += 0.11) {
+          const x = px + (cam.x - px) * f, z = pz + (cam.z - pz) * f, y = 3 + (cam.y - 3) * f
+          if (y < h + 1 && Math.abs(x - cx) < w / 2 + 1.2 && Math.abs(z - cz) < dd / 2 + 1.2) return true
+        }
+        return false
+      }
+      for (const tw of towers) tw.g.visible = !between(tw.x, tw.z, tw.w, tw.d, tw.h)
+      for (const g of d.fade) {
+        const u = g.userData
+        const hide = between(u.cx, u.cz, u.w, u.d, 10)
+        if (hide === u.faded) continue
+        u.faded = hide
+        g.traverse((o) => {
+          const mt = (o as THREE.Mesh).material as THREE.Material | undefined
+          if ((o as THREE.Sprite).isSprite) { o.visible = !hide; return }
+          if (!mt) return
+          mt.transparent = hide; mt.opacity = hide ? 0.22 : 1; mt.depthWrite = !hide; mt.needsUpdate = true
+        })
+      }
+      for (const o of d.spin) o.rotation.y += dt * 2.4
+      for (const o of d.bob) o.position.y = o.userData.baseY + Math.sin(t / 260 + o.userData.phase) * 0.25
+      // 살아 있는 도시 움직이기
+      const ts = t / 1000
+      for (const w of walkers) {
+        const u = ((ts * w.speed + w.off) % (w.len * 2)) / w.len, f = u < 1 ? u : 2 - u
+        w.g.position.set(w.ax + (w.bx - w.ax) * f, Math.abs(Math.sin(ts * 9 + w.off)) * 0.25, w.az + (w.bz - w.az) * f)
+        w.g.rotation.y = Math.atan2(w.bx - w.ax, w.bz - w.az) + (u < 1 ? 0 : Math.PI)
+      }
+      const span = W + 110
+      bus.position.set(-50 + ((ts * 11) % span), 0, -5.2)
+      car.position.set(W + 55 - ((ts * 16 + 40) % span), 0, -2.6)
+      car2.position.set(W + 14, 0, -30 + ((ts * 14) % (D + 60))); car2.rotation.y = Math.PI / 2
+      for (const b of birds) {
+        const a = ts * b.sp + b.ph
+        b.g.position.set(b.cx + Math.cos(a) * b.rad, b.h + Math.sin(ts * 2 + b.ph), b.cz + Math.sin(a) * b.rad)
+        b.g.rotation.y = -a
+        const flap = Math.sin(ts * 9 + b.ph) * 0.6
+        b.l.rotation.z = flap; b.r.rotation.z = -flap
+      }
+      for (const c of clouds) { c.position.x += dt * 1.6; if (c.position.x > W + 110) c.position.x = -110 }
+      for (const j of jets) { const k = (ts * 0.9 + j.ph) % 1; j.m.position.set(60 + Math.cos(j.a) * k * 2.9, 3.6 + 2.6 * k - 5.4 * k * k, 64 + Math.sin(j.a) * k * 2.9) }
+      const goal = live.current.goal
+      if (goal) {
+        const gx = goal.x * S, gz = goal.y * S, dist = Math.hypot(gx - px, gz - pz), ang = Math.atan2(gx - px, gz - pz)
+        beacon.visible = true
+        beacon.position.set(gx, 0, gz)
+        pin.position.y = 9 + Math.sin(ts * 3) * 0.8; pin.rotation.y = ts * 2
+        arrow.visible = dist > 9
+        arrow.position.set(px + Math.sin(ang) * (4 + Math.sin(ts * 5) * 0.4), 0.5, pz + Math.cos(ang) * (4 + Math.sin(ts * 5) * 0.4))
+        arrow.rotation.y = ang
+      } else { beacon.visible = false; arrow.visible = false }
+      renderer.render(scene, camera)
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+
+    return () => {
+      cancelAnimationFrame(raf)
+      ro.disconnect()
+      renderer.domElement.removeEventListener('click', click)
+      cv.removeEventListener('pointerdown', pd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('pointercancel', pu)
+      window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku)
+      dispose(scene)
+      renderer.dispose()
+      renderer.domElement.remove()
+      dynRef.current = null
+    }
+  }, [])
+
+  // 상태에 따라 바뀌는 것: 미션 건물, 사람, 살펴볼 장소, 별 조각
+  const sig = JSON.stringify([props.buildings.map((b) => [b.open, b.done]), props.npcs.map((n) => n.done), props.spots.map((p) => p.done), props.coins.map((c) => c.id)])
+  useEffect(() => {
+    const d = dynRef.current
+    if (!d) return
+    const p = live.current
+    dispose(d.group)
+    d.group.clear()
+    d.spin = []; d.bob = []; d.fade = []
+    for (const b of p.buildings) { const g = building(b); d.fade.push(g); d.group.add(g) }
+
+    p.npcs.forEach((n, i) => {
+      const g = person(NPC_COLORS[i % NPC_COLORS.length])
+      g.position.set(n.x * S, 0, n.y * S)
+      const name = label(`${n.face} ${n.name}`, { h: 1.5 })
+      name.position.set(0, 5.3, 0)
+      const mark = label(n.done ? '✓' : '!', { bg: n.done ? '#3ecfae' : '#ffffff', fg: n.done ? '#0f1533' : '#f43f5e', h: 1.5, size: 60 })
+      mark.position.set(0, 7, 0)
+      mark.userData = { baseY: 7, phase: i }
+      if (!n.done) d.bob.push(mark)
+      g.add(name, mark)
+      g.userData = { kind: 'npc', id: n.id }
+      d.group.add(g)
+    })
+
+    for (const s of p.spots) {
+      const g = new THREE.Group()
+      g.position.set(s.x * S, 0, s.y * S)
+      let top = 4.6
+      if (s.id === 'fountain') {
+        g.add(mesh(new THREE.CylinderGeometry(4.2, 4.6, 0.9, 32), std('#e6e9f6'), 0, 0.45, 0))
+        g.add(mesh(new THREE.CylinderGeometry(3.6, 3.6, 0.2, 32), std('#7ccdea', { roughness: 0.15, emissive: '#7ccdea', emissiveIntensity: 0.2 }), 0, 0.92, 0, false))
+        g.add(mesh(new THREE.CylinderGeometry(0.5, 0.8, 2.6, 12), std('#e6e9f6'), 0, 1.7, 0))
+        g.add(mesh(new THREE.SphereGeometry(0.9, 16, 12), std('#c9f1fb', { roughness: 0.1, emissive: '#c9f1fb', emissiveIntensity: 0.3 }), 0, 3.4, 0))
+        top = 6
+      } else if (s.id === 'pond') {
+        const rim = mesh(new THREE.CylinderGeometry(1, 1, 0.3, 40), std('#e6d8b4'), 0, 0.15, 0, false); rim.scale.set(10.1, 1, 5.6)
+        const water = mesh(new THREE.CylinderGeometry(1, 1, 0.32, 40), std('#7ccdea', { roughness: 0.15, emissive: '#7ccdea', emissiveIntensity: 0.15 }), 0, 0.17, 0, false); water.scale.set(9.5, 1, 5)
+        g.add(rim, water)
+        for (const [x, z] of [[-2.5, -1], [3.5, 1.6], [0.5, -2.4]]) g.add(mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.1, 12), std('#6cc48c'), x, 0.38, z, false))
+        top = 3.4
+      } else if (s.id === 'board') {
+        for (const x of [-1.7, 1.7]) g.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 3.4, 8), std('#a9785a'), x, 1.7, 0))
+        g.add(mesh(new THREE.BoxGeometry(4.2, 2.5, 0.3), std('#a9785a'), 0, 2.6, 0))
+        g.add(mesh(new THREE.BoxGeometry(3.7, 2, 0.1), std('#ffffff'), 0, 2.6, 0.2, false))
+        for (const [x, y, c] of [[-1, 3, '#3ecfae'], [0.6, 2.9, '#ffd66b'], [-0.3, 2.1, '#9b8af0']] as [number, number, string][]) g.add(mesh(new THREE.BoxGeometry(1, 0.6, 0.05), std(c), x, y, 0.27, false))
+        top = 5.2
+      } else if (s.id === 'ox') {
+        g.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 5, 8), std('#e6e9f6'), 0, 2.5, 0))
+        g.add(mesh(new THREE.BoxGeometry(2.4, 1.5, 0.15), std('#ffd66b'), 1.3, 4.2, 0))
+        g.add(mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 16), std('#e6e9f6'), 0, 0.25, 0))
+        top = 6.4
+      } else if (s.game) {
+        const c = s.id === 'calc' ? '#5ec4e8' : s.id === 'arcade' ? '#9b8af0' : '#ff9f6e'
+        g.add(mesh(new THREE.BoxGeometry(7, 3.6, 4), std('#fffaf0'), 0, 1.8, -2.6))
+        g.add(mesh(new THREE.BoxGeometry(8, 0.7, 5.6), std(c), 0, 4, -2.2))
+        g.add(mesh(new THREE.BoxGeometry(5.4, 1.2, 0.3), std(c), 0, 1.2, -0.5, false))
+        g.add(mesh(new THREE.BoxGeometry(5, 1.6, 0.2), std('#1f2a5c', { emissive: '#3ecfae', emissiveIntensity: 0.25 }), 0, 2.7, -0.55, false))
+        top = 6.4
+      } else {
+        g.add(mesh(new THREE.BoxGeometry(2.2, 1.6, 2.2), std('#e6e9f6'), 0, 0.8, 0))
+        g.add(mesh(new THREE.CylinderGeometry(0.9, 0.4, 1.3, 16), std('#ffc93c', { metalness: 0.6, roughness: 0.3 }), 0, 2.5, 0))
+        g.add(mesh(new THREE.CylinderGeometry(0.5, 0.7, 0.3, 16), std('#ffc93c', { metalness: 0.6, roughness: 0.3 }), 0, 1.75, 0))
+      }
+      const tagS = label(`${s.done ? '✓' : s.game ? '🎮' : '🔍'} ${s.name}`, { bg: s.done ? 'rgba(255,255,255,.85)' : '#ffd66b', h: 1.4 })
+      tagS.position.set(0, top, 0)
+      g.add(tagS)
+      g.userData = { kind: 'spot', id: s.id }
+      d.group.add(g)
+    }
+
+    const gold = std('#ffc93c', { metalness: 0.5, roughness: 0.25, emissive: '#ffb300', emissiveIntensity: 0.45 })
+    p.coins.forEach((c, i) => {
+      const m = mesh(new THREE.OctahedronGeometry(0.75), gold.clone(), c.x * S, 1.7, c.y * S)
+      m.userData = { baseY: 1.7, phase: i * 0.8 }
+      d.spin.push(m); d.bob.push(m)
+      d.group.add(m)
+    })
+    gold.dispose()
+  }, [sig])
+
+  return <div ref={host} className="absolute inset-0" aria-label="3D 도시. 누른 곳으로 캐릭터가 걸어갑니다" />
+}
