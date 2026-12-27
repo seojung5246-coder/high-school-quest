@@ -123,10 +123,10 @@ const FIG_IDS: CharId[] = ['boy', 'boy2', 'girl', 'girl2', 'girl3', 'robot']
 /** 클레이 그림을 본뜬 입체 캐릭터. 앞쪽은 +z. */
 export function figure(char: CharId) {
   const g = new THREE.Group()
-  const C = { skin: '#f8cfab', navy: '#2c3768', cream: '#efe6d4', mint: '#8fcaa6', shoe: '#4b4747', white: '#fbfaf6', hair: char === 'girl2' ? '#5b4236' : '#3a3332', dark: '#262a38' }
+  const C = { skin: '#ffdfc8', navy: '#2c3768', cream: '#efe6d4', mint: '#8fcaa6', shoe: '#4b4747', white: '#fbfaf6', hair: char === 'girl2' ? '#5b4236' : '#3a3332', dark: '#262a38' }
   const M: Record<string, THREE.MeshStandardMaterial> = {}
-  const mat = (k: keyof typeof C) => (M[k] ??= std(C[k], { roughness: 0.95 }))
-  const sph = (r: number, k: keyof typeof C, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, shadow = false) => { const m = mesh(new THREE.SphereGeometry(r, 16, 12), mat(k), x, y, z, shadow); m.scale.set(sx, sy, sz); P.add(m); return m }
+  const mat = (k: keyof typeof C) => (M[k] ??= std(C[k], k === 'skin' ? { roughness: 0.9, emissive: '#ffb89a', emissiveIntensity: 0.22 } : { roughness: 0.95 }))
+  const sph = (r: number, k: keyof typeof C, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, shadow = false) => { const m = mesh(new THREE.SphereGeometry(r, 22, 16), mat(k), x, y, z, shadow); m.scale.set(sx, sy, sz); P.add(m); return m }
   const cyl = (rt: number, rb: number, h: number, k: keyof typeof C, x: number, y: number, z: number, shadow = false) => { const m = mesh(new THREE.CylinderGeometry(rt, rb, h, 16), mat(k), x, y, z, shadow); P.add(m); return m }
   const box = (w: number, h: number, d: number, k: keyof typeof C, x: number, y: number, z: number) => { const m = mesh(new THREE.BoxGeometry(w, h, d), mat(k), x, y, z, false); P.add(m); return m }
   // 팔다리는 관절(엉덩이·어깨)을 중심으로 도는 묶음으로 만들어 걸을 때 흔든다
@@ -161,7 +161,8 @@ export function figure(char: CharId) {
   if (girl) cyl(0.42, 0.78, 0.72, 'navy', 0, 1.72, 0, true)
   // 몸통 (머리보다 훨씬 작게)
   cyl(0.36, 0.46, 1.2, 'navy', 0, 2.25, 0, true)
-  cyl(0.15, 0.15, 0.2, 'skin', 0, 2.9, 0)
+  sph(0.4, 'navy', 0, 2.76, 0, 1.3, 0.42, 1)                      // 둥근 어깨
+  cyl(0.15, 0.15, 0.2, 'skin', 0, 2.94, 0)
   const shirt = box(0.3, 0.42, 0.06, 'white', 0, 2.62, 0.37); shirt.rotation.x = -0.08
   if (char === 'girl2' || char === 'girl3') { for (const sx of [-1, 1]) { const w = mesh(new THREE.ConeGeometry(0.15, 0.26, 10), mat('navy'), sx * 0.14, 2.62, 0.43, false); w.rotation.z = sx * Math.PI / 2; g.add(w) } sph(0.07, 'navy', 0, 2.62, 0.44) }
   else box(0.11, 0.42, 0.05, 'navy', 0, 2.56, 0.42)
@@ -181,13 +182,13 @@ export function figure(char: CharId) {
   const HY = 3.85
   sph(1, 'skin', 0, HY, 0, 1, 0.95, 0.95, true)
   for (const sx of [-1, 1]) sph(0.17, 'skin', sx * 0.97, HY - 0.1, 0)
-  for (const x of [-0.34, 0.34]) { sph(0.125, 'dark', x, HY - 0.02, 0.88, 1, 1.3, 0.5); sph(0.04, 'white', x - 0.03, HY + 0.05, 0.95) }
-  for (const sx of [-1, 1]) { const c = sph(0.17, 'skin', sx * 0.58, HY - 0.3, 0.74, 1, 0.6, 0.3); c.material = extra('blush', '#f4a39c') }
+  for (const x of [-0.34, 0.34]) { sph(0.115, 'dark', x, HY - 0.02, 0.88, 1, 1.3, 0.5); sph(0.04, 'white', x - 0.03, HY + 0.05, 0.95) }
+  for (const sx of [-1, 1]) { const c = sph(0.17, 'skin', sx * 0.58, HY - 0.3, 0.74, 1, 0.6, 0.3); c.material = (M.blush ??= std('#ffb3ac', { roughness: 1, transparent: true, opacity: 0.6 })) }
   const mouth = mesh(new THREE.TorusGeometry(0.13, 0.035, 8, 16, Math.PI), extra('mouth', '#c9504c'), 0, HY - 0.3, 0.9, false); mouth.rotation.z = Math.PI; g.add(mouth)
   // 머리카락: 윗머리를 덮는 반구 + 모양별 덩어리
   const cap = mesh(new THREE.SphereGeometry(1.06, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mat('hair'), 0, HY + 0.02, -0.1, false)
   cap.scale.set(1, 0.97, 0.97); cap.rotation.x = -0.32; g.add(cap)
-  const bangs = (list: number[][]) => { for (const [x, y, z, r] of list) sph(r, 'hair', x, HY + y, z, 1.15, 0.75, 0.7) }
+  const bangs = (list: number[][]) => { for (const [x, y, z, r] of list) sph(r, 'hair', x, HY + y - 0.03, z, 1.35, 0.62, 0.7) }
   if (char === 'boy2') {
     for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; sph(0.36, 'hair', Math.cos(a) * 0.72, HY + 0.7 + (i % 2) * 0.12, Math.sin(a) * 0.66 - 0.05) }
     sph(0.5, 'hair', 0, HY + 1.0, 0); sph(0.34, 'hair', -0.35, HY + 0.95, 0.35); sph(0.34, 'hair', 0.35, HY + 0.95, 0.3)
