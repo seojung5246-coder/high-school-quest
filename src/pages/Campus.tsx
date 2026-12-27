@@ -114,6 +114,23 @@ const loadPos = () => {
 
 export default function CampusMap({ three = false, onNo3D }: { three?: boolean; onNo3D?: () => void }) {
   const [far, setFar] = useState(false)
+  // 전체 화면: 지도 칸을 화면 가득 키우고, 가능한 기기에서는 브라우저 주소창도 숨긴다
+  const [full, setFull] = useState(false)
+  const toggleFull = () => {
+    if (!full) { setFull(true); document.documentElement.requestFullscreen?.().catch(() => {}) }
+    else { setFull(false); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) }
+  }
+  useEffect(() => {
+    if (!full) return
+    const onFs = () => { if (!document.fullscreenElement) setFull(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement) setFull(false) }
+    document.addEventListener('fullscreenchange', onFs)
+    window.addEventListener('keydown', onKey)
+    const old = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('fullscreenchange', onFs); window.removeEventListener('keydown', onKey); document.body.style.overflow = old }
+  }, [full])
+  useEffect(() => () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) }, [])
   const yawRef = useRef(0)
   const spinRef = useRef(0)
   const tiltRef = useRef(0)
@@ -307,7 +324,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
 
   // 화면이 좁으면 지도를 줄이지 않고 캐릭터를 따라가는 카메라로 보여 준다
   const scale = Math.min(1.1, Math.max(cw / W, 0.62))
-  const boxH = three ? Math.max(380, Math.min(680, vh * 0.72)) : Math.min(H * scale, Math.max(320, vh * 0.7))
+  const boxH = full ? vh : three ? Math.max(380, Math.min(680, vh * 0.72)) : Math.min(H * scale, Math.max(320, vh * 0.7))
   const viewW = cw / scale, viewH = boxH / scale
   const camX = Math.max(0, Math.min(W - viewW, pos.x - viewW / 2))
   const camY = Math.max(0, Math.min(H - viewH, pos.y - viewH / 2))
@@ -352,7 +369,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
 
   return (
     <div>
-      <div ref={box} className="relative w-full overflow-hidden rounded-3xl shadow-xl" style={{ height: boxH, background: '#bfe6c4', touchAction: 'manipulation' }}>
+      <div ref={box} className={full ? 'fixed inset-0 z-[45] overflow-hidden' : 'relative w-full overflow-hidden rounded-3xl shadow-xl'} style={{ height: full ? '100dvh' : boxH, background: '#bfe6c4', touchAction: 'manipulation' }}>
         {three && inside ? (
           <Suspense fallback={<div className="absolute inset-0 flex items-center justify-center font-bold text-navy-700">🚪 들어가는 중…</div>}>
             {(() => { const m = MISSIONS.find((x) => x.id === inside)!; return (
@@ -541,6 +558,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
             {isOpen(near!) ? `🚪 ${SPOTS[near!].name} 들어가기` : `🔒 ${SPOTS[near!].name} (잠김)`}
           </button>
         )}
+        <button onClick={() => { play('click'); toggleFull() }} aria-pressed={full} className="absolute right-3 top-11 z-10 rounded-full border-0 bg-navy-900/80 px-3 py-1.5 text-xs font-bold text-white">{full ? '✕ 전체 화면 끝내기' : '⛶ 전체 화면'}</button>
         {!inside && <div className="pointer-events-none absolute right-3 top-3 rounded-full bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">🧭 탐험 {explored}/{exploreMax} · ⭐ {cp.coins.length}/{COINS.length}</div>}
       </div>
       <p className="mt-2 text-sm text-navy-500">🎮 <b>이동</b>: 방향키(또는 W·A·S·D), 가고 싶은 곳·사람·건물 누르기, 화면의 방향 버튼 · <b>말 걸기·살펴보기·입장</b>: 가까이 가서 Enter 키 또는 화면의 버튼{three && <> · <b>시점 돌리기</b>: 화면 끌기(좌우로 돌리기, 위아래로 시선 높이), Q·E 키(좌우), R·F 키(위아래), 오른쪽 아래 버튼</>}</p>

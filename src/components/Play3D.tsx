@@ -39,6 +39,20 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
   const host = useRef<HTMLDivElement>(null)
   const [hud, setHud] = useState({ a: '', b: '' })
   const [fail, setFail] = useState(false)
+  const frame = useRef<HTMLDivElement>(null)
+  const [full, setFull] = useState(false)
+  const toggleFull = () => {
+    const el = frame.current
+    if (!el) return
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return }
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => setFull((v) => !v))
+    else setFull((v) => !v)
+  }
+  useEffect(() => {
+    const onFs = () => setFull(document.fullscreenElement === frame.current)
+    document.addEventListener('fullscreenchange', onFs)
+    return () => document.removeEventListener('fullscreenchange', onFs)
+  }, [])
   const pad = useRef({ x: 0, y: 0 })
   const jump = useRef(false)
   const endRef = useRef(onEnd)
@@ -1009,8 +1023,9 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
   const btn = BTN[type] ?? '점프'
   return (
     <div className="mt-2">
-      <div className="relative w-full overflow-hidden rounded-2xl" style={{ height: 'min(62vh, 520px)', background: '#9fd8ff' }}>
+      <div ref={frame} className={full && !document.fullscreenElement ? 'fixed inset-0 z-[60] overflow-hidden' : 'relative w-full overflow-hidden rounded-2xl'} style={{ height: full ? '100dvh' : 'min(62vh, 520px)', background: '#9fd8ff' }}>
         <div ref={host} className="absolute inset-0" />
+        <button onClick={toggleFull} aria-pressed={full} className="absolute right-2 top-11 z-10 rounded-full border-0 bg-navy-900/80 px-3 py-1.5 text-xs font-bold text-white">{full ? '✕ 전체 화면 끝내기' : '⛶ 전체 화면'}</button>
         <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap justify-between gap-1 text-sm font-black">
           <span className="rounded-full bg-white/90 px-3 py-1">{hud.a}</span><span className="rounded-full bg-white/90 px-3 py-1">{hud.b}</span>
         </div>
