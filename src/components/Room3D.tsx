@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import type { CharId } from '../types'
 import type { RoomItem } from '../data/campus'
-import { dispose, figure, label, mesh, person, std } from './City3D'
+import { dispose, figure, label, mesh, person, std, walk } from './City3D'
 import { play } from '../lib/sound'
 
 /**
@@ -194,9 +194,10 @@ export default function Room3D(props: Room3DProps) {
         while (diff > Math.PI) diff -= Math.PI * 2
         while (diff < -Math.PI) diff += Math.PI * 2
         face += diff * Math.min(1, dt * 12)
-        stepT += dt * 14
+        stepT += dt * 10
       }
-      me.position.set(px, moving ? Math.abs(Math.sin(stepT)) * 0.35 : 0, pz)
+      me.position.set(px, moving ? Math.abs(Math.sin(stepT)) * 0.06 : 0, pz)
+      walk(me, stepT, moving)
       me.rotation.y = face
 
       // 가까이 있는 활동 코너나 문

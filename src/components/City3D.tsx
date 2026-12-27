@@ -118,23 +118,109 @@ export function person(body: string, robot = false) {
   return g
 }
 
-const FIG_ASPECT: Record<CharId, number> = { boy: 0.43, boy2: 0.388, girl: 0.466, girl2: 0.395, girl3: 0.314, robot: 0.778 }
-const FIG_IDS = Object.keys(FIG_ASPECT) as CharId[]
+const FIG_IDS: CharId[] = ['boy', 'boy2', 'girl', 'girl2', 'girl3', 'robot']
 
-/** 캐릭터 그림을 세워 놓은 3D 인물 (항상 화면을 바라본다) */
-export function figure(char: CharId, height = 5) {
+/** 클레이 그림을 본뜬 입체 캐릭터. 앞쪽은 +z. */
+export function figure(char: CharId) {
   const g = new THREE.Group()
-  const tex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}chars/${char}.webp`)
-  tex.colorSpace = THREE.SRGBColorSpace
-  const h = char === 'robot' ? height * 0.8 : height
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.2 }))
-  sp.center.set(0.5, 0)
-  sp.scale.set(h * FIG_ASPECT[char], h, 1)
-  g.add(sp)
-  const sh = mesh(new THREE.CircleGeometry(0.95, 20), new THREE.MeshBasicMaterial({ color: '#10163a', transparent: true, opacity: 0.22, depthWrite: false }), 0, 0.05, 0, false)
-  sh.rotation.x = -Math.PI / 2
-  g.add(sh)
+  const C = { skin: '#f6c9a2', navy: '#2c3768', cream: '#efe6d4', mint: '#8fcaa6', shoe: '#4b4747', white: '#fbfaf6', hair: char === 'girl2' ? '#5b4236' : '#3a3332', dark: '#262a38' }
+  const M: Record<string, THREE.MeshStandardMaterial> = {}
+  const mat = (k: keyof typeof C) => (M[k] ??= std(C[k], { roughness: 0.95 }))
+  const sph = (r: number, k: keyof typeof C, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, shadow = false) => { const m = mesh(new THREE.SphereGeometry(r, 16, 12), mat(k), x, y, z, shadow); m.scale.set(sx, sy, sz); P.add(m); return m }
+  const cyl = (rt: number, rb: number, h: number, k: keyof typeof C, x: number, y: number, z: number, shadow = false) => { const m = mesh(new THREE.CylinderGeometry(rt, rb, h, 16), mat(k), x, y, z, shadow); P.add(m); return m }
+  const box = (w: number, h: number, d: number, k: keyof typeof C, x: number, y: number, z: number) => { const m = mesh(new THREE.BoxGeometry(w, h, d), mat(k), x, y, z, false); P.add(m); return m }
+  // 팔다리는 관절(엉덩이·어깨)을 중심으로 도는 묶음으로 만들어 걸을 때 흔든다
+  let P: THREE.Object3D = g
+  const limbs: { legs: THREE.Group[]; arms: THREE.Group[] } = { legs: [], arms: [] }
+  const joint = (x: number, y: number, kind: 'legs' | 'arms' | null, build: () => void) => { const j = new THREE.Group(); j.position.set(x, y, 0); g.add(j); P = j; build(); P = g; if (kind) limbs[kind].push(j); return j }
+  g.userData.limbs = limbs
+
+  if (char === 'robot') {
+    for (const x of [-0.45, 0.45]) joint(x, 0.9, 'legs', () => { sph(0.42, 'cream', 0, -0.6, 0.05, 1, 0.75, 1.15) })
+    sph(0.95, 'cream', 0, 1.45, 0, 1, 1.05, 0.9, true)
+    box(0.7, 0.45, 0.1, 'mint', 0, 1.4, 0.84)
+    for (const sx of [-1, 1]) joint(sx * 0.95, 2.0, sx < 0 ? 'arms' : null, () => { const a = sph(0.3, 'cream', sx * 0.15, -0.35, 0, 0.8, 1.6, 0.8); a.rotation.z = sx * 0.35 }).rotation.z = sx > 0 ? 2.2 : 0
+    sph(1, 'cream', 0, 3.25, 0, 1.4, 1.08, 1.15, true)
+    sph(0.82, 'dark', 0, 3.22, 0.78, 1.25, 0.78, 0.62)
+    for (const x of [-0.38, 0.38]) { const e = mesh(new THREE.TorusGeometry(0.17, 0.05, 8, 16, Math.PI), mat('mint'), x, 3.2, 1.3, false); g.add(e) }
+    for (const sx of [-1, 1]) { const ear = cyl(0.42, 0.42, 0.3, 'mint', sx * 1.42, 3.25, 0); ear.rotation.z = Math.PI / 2 }
+    cyl(0.07, 0.07, 0.6, 'mint', 0, 4.55, 0)
+    sph(0.28, 'mint', 0, 4.95, 0)
+    return g
+  }
+
+  const girl = char.startsWith('girl')
+  const vest = char === 'boy' || char === 'girl3'   // 조끼(흰 소매) / 재킷(남색 소매)
+  // 신발과 다리
+  for (const x of [-0.36, 0.36]) joint(x, 1.6, 'legs', () => {
+    sph(0.34, 'shoe', 0, -1.4, 0.12, 1, 0.6, 1.4)
+    if (girl) { cyl(0.22, 0.24, 0.5, 'white', 0, -1.0, 0); cyl(0.22, 0.22, 0.7, 'skin', 0, -0.45, 0) }
+    else cyl(0.3, 0.3, 1.35, 'navy', 0, -0.65, 0)
+  })
+  if (girl) cyl(0.72, 1.12, 0.85, 'navy', 0, 1.75, 0, true)
+  // 몸통
+  cyl(0.62, 0.8, 1.45, 'navy', 0, 2.35, 0, true)
+  box(0.42, 0.5, 0.1, 'white', 0, 2.82, 0.63)
+  if (char === 'girl2' || char === 'girl3') { for (const sx of [-1, 1]) { const w = mesh(new THREE.ConeGeometry(0.2, 0.34, 10), mat('navy'), sx * 0.18, 2.78, 0.72, false); w.rotation.z = sx * Math.PI / 2; g.add(w) } }
+  else box(0.16, 0.5, 0.08, 'navy', 0, 2.72, 0.7)
+  if (!vest) for (const y of [2.1, 2.4]) sph(0.07, 'cream', 0.16, y, 0.76)
+  // 팔과 손
+  const arm = (sx: number, rot: number, swing = true, hold?: () => void) => {
+    const j = joint(sx * 0.8, 2.9, swing ? 'arms' : null, () => {
+      P.add(mesh(new THREE.CapsuleGeometry(0.21, 0.75, 4, 10), mat(vest ? 'cream' : 'navy'), 0, -0.55, 0, false))
+      sph(0.22, 'skin', 0, -1.15, 0)
+      hold?.()
+    })
+    j.rotation.z = sx * rot
+  }
+  // 머리
+  sph(1.05, 'skin', 0, 3.98, 0, 1, 0.97, 1, true)
+  for (const sx of [-1, 1]) sph(0.2, 'skin', sx * 1.03, 3.9, 0)
+  for (const x of [-0.36, 0.36]) sph(0.11, 'dark', x, 3.98, 0.98, 1, 1.2, 0.6)
+  const mouth = sph(0.13, 'shoe', 0, 3.62, 0.98, 1.3, 0.7, 0.5); mouth.material = (M.mouth ??= std('#d9534f', { roughness: 0.9 }))
+  // 머리카락: 뒤통수를 덮는 반구 + 모양별 덩어리
+  const cap = mesh(new THREE.SphereGeometry(1.12, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), mat('hair'), 0, 4.02, -0.12, false)
+  cap.rotation.x = -0.28; g.add(cap)
+  if (char === 'boy2') {
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; sph(0.4, 'hair', Math.cos(a) * 0.78, 4.72 + (i % 2) * 0.12, Math.sin(a) * 0.72 - 0.05) }
+    sph(0.5, 'hair', 0, 5.0, 0)
+    for (const x of [-0.36, 0.36]) g.add(mesh(new THREE.TorusGeometry(0.26, 0.04, 8, 20), mat('dark'), x, 3.98, 1.03, false))
+    box(0.2, 0.05, 0.04, 'dark', 0, 4.0, 1.05)
+    box(1.15, 1.3, 0.55, 'mint', 0, 2.3, -0.85)                    // 가방
+    for (const x of [-0.42, 0.42]) box(0.14, 1.2, 0.1, 'mint', x, 2.5, 0.7)
+    arm(-1, 0.25); arm(1, 0.25)
+  } else if (char === 'boy') {
+    for (const [x, y, z, r] of [[-0.5, 4.72, 0.55, 0.42], [0, 4.82, 0.62, 0.45], [0.5, 4.72, 0.55, 0.42], [0.85, 4.45, 0.3, 0.3], [-0.85, 4.45, 0.3, 0.3]]) sph(r, 'hair', x, y, z)
+    arm(-1, 0.25); arm(1, 0.4, false, () => { const t = box(0.1, 0.95, 0.8, 'navy', -0.2, -0.75, 0.15); t.material = (M.pad ??= std('#56597a', { roughness: 0.8 })) })   // 옆구리에 낀 태블릿
+  } else if (char === 'girl') {
+    sph(1.15, 'hair', 0, 3.25, -0.5, 1.08, 1.55, 0.62)
+    for (const sx of [-1, 1]) sph(0.42, 'hair', sx * 0.95, 3.5, -0.05, 0.7, 1.7, 0.9)
+    for (const [x, z] of [[-0.45, 0.62], [0.3, 0.7]]) sph(0.42, 'hair', x, 4.72, z, 1.2, 0.8, 0.8)
+    arm(-1, 0.3); arm(1, 0.3)
+  } else if (char === 'girl2') {
+    sph(1.18, 'hair', 0, 3.7, -0.35, 1.08, 1.02, 0.8)
+    for (const sx of [-1, 1]) sph(0.45, 'hair', sx * 0.98, 3.55, 0.1, 0.7, 1.35, 0.95)
+    for (const x of [-0.45, 0, 0.45]) sph(0.36, 'hair', x, 4.72, 0.66, 1.1, 0.8, 0.8)
+    for (const y of [4.62, 4.78]) { const c = box(0.42, 0.1, 0.1, 'mint', -0.72, y, 0.72); c.rotation.z = 0.35 }   // 머리핀
+    arm(-1, 0.3); arm(1, 0.3)
+  } else {
+    sph(0.55, 'hair', 0, 5.3, -0.2)                                  // 똥머리
+    for (const x of [-0.45, 0, 0.45]) sph(0.36, 'hair', x, 4.72, 0.66, 1.1, 0.8, 0.8)
+    for (const sx of [-1, 1]) sph(0.14, 'hair', sx * 0.95, 3.9, 0.45, 0.8, 2.6, 0.8)
+    const t = box(1.0, 0.65, 0.1, 'mint', 0, 2.2, 0.98); t.rotation.x = -0.5   // 두 손으로 든 태블릿
+    for (const sx of [-1, 1]) { arm(sx, 0.2, false); g.children[g.children.length - 1].rotation.x = -0.9 }
+  }
   return g
+}
+
+/** 걷는 동작: 다리와 팔을 앞뒤로 번갈아 흔든다. phase는 걸음 진행도(라디안), on은 걷는 중인지 */
+export function walk(g: THREE.Object3D, phase: number, on: boolean) {
+  const L = g.userData.limbs as { legs: THREE.Group[]; arms: THREE.Group[] } | undefined
+  if (!L) return
+  const k = (g.userData.walkK = THREE.MathUtils.lerp(g.userData.walkK ?? 0, on ? 1 : 0, 0.25))
+  const a = Math.sin(phase) * 0.75 * k
+  L.legs.forEach((j, i) => { j.rotation.x = i ? -a : a })
+  L.arms.forEach((j, i) => { j.rotation.x = (i ? a : -a) * 0.8 })
 }
 
 export default function City3D(props: City3DProps) {
@@ -370,10 +456,11 @@ export default function City3D(props: City3DProps) {
         while (diff > Math.PI) diff -= Math.PI * 2
         while (diff < -Math.PI) diff += Math.PI * 2
         face += diff * Math.min(1, dt * 12)
-        step += dt * 14
+        step += dt * 10
       }
       px = nx; pz = nz
-      me.position.set(px, moving ? Math.abs(Math.sin(step)) * 0.35 : 0, pz)
+      me.position.set(px, moving ? Math.abs(Math.sin(step)) * 0.06 : 0, pz)
+      walk(me, step, moving)
       me.rotation.y = face
       const far = live.current.far
       // 시선 높이: 기본 각도에 위아래 조절을 더하고, 땅에 붙거나 머리 위를 넘지 않게 막는다
@@ -417,7 +504,8 @@ export default function City3D(props: City3DProps) {
       const ts = t / 1000
       for (const w of walkers) {
         const u = ((ts * w.speed + w.off) % (w.len * 2)) / w.len, f = u < 1 ? u : 2 - u
-        w.g.position.set(w.ax + (w.bx - w.ax) * f, Math.abs(Math.sin(ts * 9 + w.off)) * 0.25, w.az + (w.bz - w.az) * f)
+        w.g.position.set(w.ax + (w.bx - w.ax) * f, 0, w.az + (w.bz - w.az) * f)
+        walk(w.g, ts * 7 + w.off, true)
         w.g.rotation.y = Math.atan2(w.bx - w.ax, w.bz - w.az) + (u < 1 ? 0 : Math.PI)
       }
       const span = W + 110

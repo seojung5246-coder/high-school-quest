@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { CharId } from '../types'
-import { dispose, figure, label, mesh, person, std } from './City3D'
+import { dispose, figure, label, mesh, person, std, walk } from './City3D'
 import { play } from '../lib/sound'
 
 /**
@@ -964,7 +964,7 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
         else if (moving) { pos.x += inX * SPEED * dt; pos.z += inZ * SPEED * dt }
         if (moving) {
           if (!moveHook) { let diff = Math.atan2(inX, inZ) - face; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); face += diff * Math.min(1, dt * 14) }
-          stepT += dt * 15
+          stepT += dt * 11
         }
         pos.x += imp.x * dt; pos.z += imp.z * dt
         const fr = Math.max(0, 1 - 4 * dt); imp.x *= fr; imp.z *= fr
@@ -990,7 +990,8 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
         if (!grounded) { stand = null; air += dt } else { if (!wasGround && air > 0.3 && landed && stand) landed(stand); air = 0 }
         if (pos.y < -20) onFall()
         update(dt)
-        me.position.set(pos.x, pos.y + (moving && grounded ? Math.abs(Math.sin(stepT)) * 0.25 : 0), pos.z)
+        me.position.set(pos.x, pos.y + (moving && grounded ? Math.abs(Math.sin(stepT)) * 0.05 : 0), pos.z)
+        walk(me, stepT, moving)
         me.rotation.y = face
         me.visible = stun <= 0 || Math.floor(t / 90) % 2 === 0
         if (t - lastHud > 120) { lastHud = t; setHud(hudText()) }
