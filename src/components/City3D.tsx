@@ -557,8 +557,8 @@ export default function City3D(props: City3DProps) {
       [[80, 236], [1120, 236]], [[1120, 276], [80, 276]], [[400, 230], [400, 560]], [[800, 560], [800, 230]],
       [[80, 556], [1120, 556]], [[90, 830], [1110, 830]], [[1110, 860], [90, 860]], [[300, 820], [300, 1270]], [[900, 1270], [900, 820]], [[100, 1245], [1100, 1245]],
     ] as [number, number][][]).map((path, i) => {
-      // 행인 10명 중 3명은 어른(선생님)
-      const g = figure(others(live.current.char)[i % 10], ({ 2: 'npc_tracksuit', 5: 'npc_dress', 8: 'npc_suit' } as Record<number, string>)[i])
+      // 행인 10명 중 2명은 어른(선생님)
+      const g = figure(others(live.current.char)[i % 10], ({ 2: 'npc_dress', 8: 'npc_suit' } as Record<number, string>)[i])
       g.scale.setScalar(0.85)
       scene.add(g)
       const [a, b] = path
