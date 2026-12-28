@@ -135,6 +135,12 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
   const spinRef = useRef(0)
   const tiltRef = useRef(0)
   const zoomRef = useRef(0)
+  const runRef = useRef(false)
+  const [runOn, setRunOn] = useState(false)
+  const shiftRef = useRef(false)
+  const emoteRef = useRef<'wave' | 'dance' | 'jump' | null>(null)
+  const runOnRef = useRef(false)
+  runOnRef.current = runOn
   const threeRef = useRef(three)
   /** 3D에서 들어가 있는 건물 (밖에 있으면 null) */
   const [inside, setInside] = useState<MissionId | null>(() => (three ? (backRoom() as MissionId | null) : null))
@@ -268,10 +274,12 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
       if (typing(e) || document.querySelector('.fixed.inset-0')) return
       const k = e.key.toLowerCase()
       if (MOVE.includes(k)) { keys.current.add(k); e.preventDefault() }
+      if (k === 'shift') { shiftRef.current = true; runRef.current = true }
+      if ((e.target as HTMLElement).tagName !== 'INPUT' && (e.target as HTMLElement).tagName !== 'TEXTAREA') { if (k === '1') emoteRef.current = 'wave'; if (k === '2') emoteRef.current = 'dance'; if (k === '3') emoteRef.current = 'jump' }
       if ((k === 'enter' || k === ' ') && nearRef.current && (e.target as HTMLElement).tagName !== 'BUTTON') { e.preventDefault(); actRef.current() }
       if (k === 'enter' && oxNextRef.current) { e.preventDefault(); oxNextRef.current() }
     }
-    const up = (e: KeyboardEvent) => keys.current.delete(e.key.toLowerCase())
+    const up = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); keys.current.delete(k); if (k === 'shift') { shiftRef.current = false; runRef.current = runOnRef.current } }
     const blur = () => keys.current.clear()
     window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur)
     let raf = 0, last = performance.now(), moving = false
@@ -297,7 +305,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
       }
       else if (path.current.length) {
         const to = path.current[0], d = Math.hypot(to.x - x, to.y - y)
-        if (d <= SPEED * dt) {
+        if (d <= SPEED * (runRef.current ? 1.75 : 1) * dt) {
           x = to.x; y = to.y; path.current.shift()
           posRef.current = { x, y }; pushPos()
           if (!path.current.length && auto.current) { const f = auto.current; auto.current = null; f() }
@@ -305,11 +313,11 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
       }
       if (dx || dy) {
         const len = Math.hypot(dx, dy)
-        const nx = x + (dx / len) * SPEED * dt, ny = y + (dy / len) * SPEED * dt
+        const nx = x + (dx / len) * SPEED * (runRef.current ? 1.75 : 1) * dt, ny = y + (dy / len) * SPEED * (runRef.current ? 1.75 : 1) * dt
         if (!blocked(nx, y)) x = nx
         if (!blocked(x, ny)) y = ny
         posRef.current = { x, y }; pushPos()
-        for (const c of COINS) if (!coinsRef.current.has(c.id) && Math.hypot(c.x - x, c.y - y) < 30) { coinsRef.current.add(c.id); collectRef.current(c.id) }
+        for (const c of COINS) if (!coinsRef.current.has(c.id) && Math.hypot(c.x - x, c.y - y) < 30) { coinsRef.current.add(c.id); collectRef.current(c.id); emoteRef.current = 'jump' }
         if (dx) setLeft(dx < 0)
         if (!moving) { moving = true; setWalking(true) }
       } else if (moving) { moving = false; setWalking(false); pushPos(true) }
@@ -381,7 +389,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
           </Suspense>
         ) : three ? (
           <Suspense fallback={<div className="absolute inset-0 flex items-center justify-center font-bold text-navy-700">🏙️ 도시를 불러오는 중…</div>}>
-            <City3D posRef={posRef} char={s.profile?.char ?? 'boy'} name={s.profile?.name ?? ''} far={far} goal={guide && quest ? quest.at : null} yawRef={yawRef} spinRef={spinRef} tiltRef={tiltRef} zoomRef={zoomRef} onPick={pick3d} onFail={() => { toast('이 기기에서는 3D 화면을 열 수 없어 2D 지도로 보여 드려요'); onNo3D?.() }}
+            <City3D posRef={posRef} char={s.profile?.char ?? 'boy'} name={s.profile?.name ?? ''} far={far} goal={guide && quest ? quest.at : null} yawRef={yawRef} spinRef={spinRef} tiltRef={tiltRef} zoomRef={zoomRef} runRef={runRef} emoteRef={emoteRef} onPick={pick3d} onFail={() => { toast('이 기기에서는 3D 화면을 열 수 없어 2D 지도로 보여 드려요'); onNo3D?.() }}
               buildings={MISSIONS.map((m) => ({ id: m.id, x: SPOTS[m.id].x, y: SPOTS[m.id].y, w: BW, h: BH, name: SPOTS[m.id].name, no: m.no, color: m.color, icon: m.icon, open: isOpen(m.id), done: !!s.done[m.id] }))}
               npcs={NPCS.map((n) => ({ id: n.id, name: n.name, face: n.face, x: n.x, y: n.y, done: cp.talked.includes(n.id) }))}
               spots={SPOTS_TO_SEE.map((p) => { const game = (GAME_IDS as readonly string[]).includes(p.id); return { id: p.id, name: p.name, icon: p.icon, x: p.x, y: p.y, game: game || p.id === 'arcade', done: game ? gameDone(p.id) : cp.seen.includes(p.id) } })}
@@ -507,6 +515,14 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
         </div>
         )}
         {three && !inside && <button onClick={() => { play('click'); setFar(!far) }} className="absolute left-3 top-3 rounded-full border-0 bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">{far ? '🔍 가까이 보기' : '🔭 멀리 보기'}</button>}
+        {three && !inside && (
+          <div className="absolute left-3 top-12 flex flex-col items-start gap-1">
+            <button aria-pressed={runOn} title="달리기 켜기/끄기 (Shift 키를 누르고 있어도 달려요)" onClick={() => { const v = !runOn; setRunOn(v); runRef.current = v }} className={`h-11 rounded-2xl border-0 px-3 text-sm font-bold text-white ${runOn ? 'bg-mint-600' : 'bg-navy-900/70'}`}>🏃 달리기</button>
+            {([['wave', '👋', '손 흔들어 인사하기 (1 키)'], ['dance', '💃', '기뻐서 춤추기 (2 키)'], ['jump', '🤸', '신나게 점프하기 (3 키)']] as ['wave' | 'dance' | 'jump', string, string][]).map(([n, t, aria]) => (
+              <button key={n} aria-label={aria} title={aria} onClick={() => { emoteRef.current = n }} className="flex h-11 w-11 items-center justify-center rounded-2xl border-0 bg-navy-900/70 text-xl active:bg-mint-600">{t}</button>
+            ))}
+          </div>
+        )}
         {three && !inside && (
           <div className="absolute bottom-3 right-3 grid grid-cols-2 gap-1">
             {([[zoomRef, 1, '＋', '확대 (가까이 보기)'], [zoomRef, -1, '－', '축소 (멀리 보기)'], [tiltRef, 1, '⤒', '시선을 위로 올리기 (낮은 눈높이)'], [tiltRef, -1, '⤓', '시선을 아래로 내리기 (위에서 내려다보기)'], [spinRef, 1, '⟲', '시점을 왼쪽으로 돌리기'], [spinRef, -1, '⟳', '시점을 오른쪽으로 돌리기']] as [typeof spinRef, number, string, string][]).map(([ref, d, t, aria]) => (

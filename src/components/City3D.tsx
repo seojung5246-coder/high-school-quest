@@ -30,6 +30,10 @@ export interface City3DProps {
   yawRef: MutableRefObject<number>
   /** 화면의 회전 버튼을 누르고 있는 동안 -1 / 1 */
   spinRef: MutableRefObject<number>
+  /** 달리기 중인지 (Shift 키 또는 달리기 버튼) */
+  runRef?: MutableRefObject<boolean>
+  /** 내 캐릭터에게 시킬 동작. 재생하면 null로 되돌린다 */
+  emoteRef?: MutableRefObject<Emote | null>
   /** 화면의 확대(1)·축소(-1) 버튼을 누르고 있는 동안의 값 */
   zoomRef?: MutableRefObject<number>
   /** 화면의 위아래 시선 버튼을 누르고 있는 동안 -1(내려다보기) / 1(올려 보기) */
@@ -132,7 +136,7 @@ const others = (mine: CharId) => { const l = FIG_IDS.filter((c) => c !== mine &&
 // 입체 모델 파일(GLB)이 준비된 캐릭터. 없는 캐릭터는 도형 모형을 그대로 쓴다.
 const MODELS: Partial<Record<CharId, string>> = Object.fromEntries(FIG_IDS.map((c) => [c, `models/${c}.glb`]))
 const FIG_H = 5 // 캐릭터 키(장면 단위)
-type Tpl = { root: THREE.Object3D; rigged: boolean; clips: THREE.AnimationClip[] }
+type Tpl = { root: THREE.Object3D; rigged: boolean; clips: Record<string, THREE.AnimationClip> }
 const tplCache = new Map<string, Promise<Tpl>>()
 const sstep = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
@@ -221,11 +225,16 @@ function loadModel(url: string, rig: boolean) {
       gltf.scene.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) { me.castShadow = true; clay(me.material as THREE.MeshStandardMaterial) } })
       let hasSkin = false
       gltf.scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) hasSkin = true })
-      if (rig && !hasSkin) return { root: rigModel(gltf.scene), rigged: true, clips: [] }
+      if (rig && !hasSkin) return { root: rigModel(gltf.scene), rigged: true, clips: {} }
       // 동작이 든 모델: 걷기 동작을 고르고, 제자리에서 걷도록 몸통의 앞뒤·좌우 이동은 뺀다
-      const clip = gltf.animations.find((c) => /walk/i.test(c.name)) ?? gltf.animations[0]
-      if (clip) for (const tr of clip.tracks) if (/Hips\.position$/.test(tr.name)) { const v = tr.values; for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2] } }
-      return { root: gltf.scene, rigged: false, clips: clip ? [clip] : [] }
+      const clips: Record<string, THREE.AnimationClip> = {}
+      for (const [key, re] of [['run', /run/i], ['walk', /walk/i], ['wave', /wave/i], ['dance', /dance/i], ['jump', /jump/i]] as [string, RegExp][]) {
+        const c = gltf.animations.find((x) => re.test(x.name))
+        if (c) clips[key] = c
+      }
+      if (!clips.walk && gltf.animations[0]) clips.walk = gltf.animations[0]
+      for (const key of ['walk', 'run']) for (const tr of clips[key]?.tracks ?? []) if (/Hips\.position$/.test(tr.name)) { const v = tr.values; for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2] } }
+      return { root: gltf.scene, rigged: false, clips }
     })
     tplCache.set(url, pr)
   }
@@ -234,6 +243,7 @@ function loadModel(url: string, rig: boolean) {
 
 export function figure(char: CharId) {
   const g = figurePrim(char)
+  const prim = [...g.children]   // 모델이 오면 도형 모형만 치운다 (이름표 등 나중에 붙인 것은 남긴다)
   const url = MODELS[char]
   if (url) {
     loadModel(url, char !== 'robot').then((tpl) => {
@@ -246,20 +256,19 @@ export function figure(char: CharId) {
       }
       const holder = new THREE.Group()
       holder.add(m)
-      g.clear()
+      g.remove(...prim)
       g.add(holder)
       g.userData.limbs = undefined
       g.userData.model = holder
       if (tpl.rigged) {
         const b = (n: string) => m.getObjectByName(n) as THREE.Bone
         g.userData.bones = { legs: [b('legA'), b('legB')], arms: [b('armA'), b('armB')] }
-      } else if (tpl.clips.length) {
+      } else if (tpl.clips.walk) {
         const mixer = new THREE.AnimationMixer(m)
-        const act = mixer.clipAction(tpl.clips[0])
-        act.play()
+        const acts: Record<string, THREE.AnimationAction> = {}
+        for (const key in tpl.clips) { const a = mixer.clipAction(tpl.clips[key]); a.setEffectiveWeight(0); a.play(); acts[key] = a }
         g.userData.mixer = mixer
-        g.userData.act = act
-        g.userData.mixT = performance.now()
+        g.userData.acts = acts
       }
     }).catch(() => { /* 파일을 못 읽으면 도형 모형 유지 */ })
   }
@@ -372,34 +381,64 @@ function figurePrim(char: CharId) {
 }
 
 /** 걷는 동작: 다리와 팔을 앞뒤로 번갈아 흔든다. phase는 걸음 진행도(라디안), on은 걷는 중인지 */
-export function walk(g: THREE.Object3D, phase: number, on: boolean) {
-  const k = (g.userData.walkK = THREE.MathUtils.lerp(g.userData.walkK ?? 0, on ? 1 : 0, 0.25))
-  const holder = g.userData.model as THREE.Group | undefined
+export type Emote = 'wave' | 'dance' | 'jump'
+/** 인사(손 흔들기)·춤·점프 동작을 한 번 재생한다. 걷기 시작하면 멈춘다 */
+export function emote(g: THREE.Object3D, name: Emote) { g.userData.emote = { name, t: 0 }; g.userData.emoteNew = true }
+
+export function walk(g: THREE.Object3D, phase: number, on: boolean, run = false) {
+  const U = g.userData
+  const now = performance.now(), dt = Math.min(0.05, (now - (U.lastT ?? now)) / 1000)
+  U.lastT = now
+  const k = (U.walkK = THREE.MathUtils.lerp(U.walkK ?? 0, on ? 1 : 0, 0.25))
+  let em = U.emote as { name: Emote; t: number } | undefined
+  if (on && em) em = U.emote = undefined
+  if (em) em.t += dt
+  const fresh = !!U.emoteNew
+  U.emoteNew = false
+  const holder = U.model as THREE.Group | undefined
+  const A = U.acts as Record<string, THREE.AnimationAction> | undefined
+  if (holder && A) {
+    // 동작이 들어 있는 모델: 걷기·달리기·인사·춤·점프를 부드럽게 바꿔 가며 재생. 아무것도 안 하면 선 자세
+    let cur = on ? (run && A.run ? 'run' : 'walk') : ''
+    if (!on && em && A[em.name]) {
+      if (fresh) A[em.name].reset()
+      if (em.t > Math.min(A[em.name].getClip().duration, 6)) U.emote = undefined
+      else cur = em.name
+    }
+    for (const n in A) { const w = THREE.MathUtils.lerp(A[n].getEffectiveWeight(), n === cur ? 1 : 0, 0.2); A[n].setEffectiveWeight(w < 0.01 ? 0 : w) }
+    ;(U.mixer as THREE.AnimationMixer).update(dt)
+    return
+  }
+  // 동작 파일이 없는 캐릭터: 계산으로 만든 간단한 동작
+  const a = Math.sin(phase) * (run ? 0.85 : 0.55) * k
+  let hop = Math.abs(Math.cos(phase)) * (run ? 0.16 : 0.07) * k, tilt = 0, liftA = 0, liftB = 0
+  if (em) {
+    const t = em.t, dur = em.name === 'wave' ? 2.4 : em.name === 'jump' ? 2.1 : 4
+    if (t > dur) U.emote = undefined
+    else {
+      const e = Math.min(1, t * 5) * Math.min(1, (dur - t) * 5)
+      if (em.name === 'wave') { liftA = (1.7 + Math.sin(t * 9) * 0.3) * e; tilt = Math.sin(t * 9) * 0.03 * e }
+      else if (em.name === 'jump') { hop = Math.abs(Math.sin(t * 6)) * 1.1 * e; liftA = liftB = 1.1 * e }
+      else { tilt = Math.sin(t * 7) * 0.16 * e; hop = Math.abs(Math.sin(t * 7)) * 0.3 * e; liftA = (1.1 + Math.sin(t * 7) * 0.6) * e; liftB = (1.1 - Math.sin(t * 7) * 0.6) * e }
+    }
+  }
   if (holder) {
-    const mixer = g.userData.mixer as THREE.AnimationMixer | undefined
-    if (mixer) {
-      // 걷기 동작이 들어 있는 모델: 움직일 때만 재생
-      const now = performance.now()
-      ;(g.userData.act as THREE.AnimationAction).setEffectiveWeight(k)   // 멈추면 선 자세로 돌아간다
-      mixer.update(Math.min(0.05, (now - g.userData.mixT) / 1000))
-      g.userData.mixT = now
-    } else if (g.userData.bones) {
-      // 게임에서 만든 뼈대: 다리와 팔을 앞뒤로 번갈아 흔든다
-      const B = g.userData.bones as { legs: THREE.Bone[]; arms: THREE.Bone[] }
-      const a = Math.sin(phase) * 0.55 * k
+    const B = U.bones as { legs: THREE.Bone[]; arms: THREE.Bone[] } | undefined
+    if (B) {
       B.legs.forEach((j, i) => { j.rotation.x = i ? -a : a })
-      B.arms.forEach((j, i) => { j.rotation.x = (i ? a : -a) * 0.75 })
-      holder.position.y = Math.abs(Math.cos(phase)) * 0.07 * k
+      B.arms[0].rotation.set(-a * 0.75, 0, liftA)
+      B.arms[1].rotation.set(a * 0.75, 0, -liftB)
+      holder.position.y = hop
+      holder.rotation.z = tilt
     } else {
-      // 팔다리가 짧은 로봇: 둥실둥실 떠서 이동
-      holder.rotation.z = Math.sin(phase) * 0.08 * k
-      holder.position.y = 0.12 * k + Math.abs(Math.sin(phase)) * 0.14 * k
+      // 팔다리가 짧은 로봇: 둥실둥실 떠서 이동, 인사는 몸을 흔들기
+      holder.position.y = 0.12 * k + Math.abs(Math.sin(phase)) * 0.14 * k + (em ? hop : 0)
+      holder.rotation.z = Math.sin(phase) * 0.08 * k + tilt + (em?.name === 'wave' ? Math.sin(em.t * 9) * 0.18 : 0)
     }
     return
   }
-  const L = g.userData.limbs as { legs: THREE.Group[]; arms: THREE.Group[] } | undefined
+  const L = U.limbs as { legs: THREE.Group[]; arms: THREE.Group[] } | undefined
   if (!L) return
-  const a = Math.sin(phase) * 0.6 * k
   L.legs.forEach((j, i) => { j.rotation.x = i ? -a : a })
   L.arms.forEach((j, i) => { j.rotation.x = (i ? a : -a) * 0.8 })
 }
@@ -648,18 +687,33 @@ export default function City3D(props: City3DProps) {
       const dt = Math.min(0.1, (t - t0) / 1000); t0 = t
       const p = live.current.posRef.current
       const nx = p.x * S, nz = p.y * S, dx = nx - px, dz = nz - pz
-      const moving = Math.hypot(dx, dz) > 0.002
+      const moving = Math.hypot(dx, dz) > 0.002, running = moving && !!live.current.runRef?.current
       if (moving) {
         const target = Math.atan2(dx, dz)
         let diff = target - face
         while (diff > Math.PI) diff -= Math.PI * 2
         while (diff < -Math.PI) diff += Math.PI * 2
         face += diff * Math.min(1, dt * 12)
-        step += dt * 10
+        step += dt * (running ? 15 : 10)
       }
       px = nx; pz = nz
-      me.position.set(px, moving ? Math.abs(Math.sin(step)) * 0.06 : 0, pz)
-      walk(me, step, moving)
+      me.position.set(px, 0, pz)
+      const em = live.current.emoteRef?.current
+      if (em && live.current.emoteRef) { emote(me, em); live.current.emoteRef.current = null }
+      walk(me, step, moving, running)
+      // NPC: 내가 가까이 오면 나를 보고 손을 흔들어 인사한다
+      for (const o of dynRef.current?.group.children ?? []) {
+        if (o.userData.kind !== 'npc') continue
+        const d = Math.hypot(o.position.x - px, o.position.z - pz)
+        if (d < 11) {
+          let df = Math.atan2(px - o.position.x, pz - o.position.z) - o.rotation.y
+          while (df > Math.PI) df -= Math.PI * 2
+          while (df < -Math.PI) df += Math.PI * 2
+          o.rotation.y += df * Math.min(1, dt * 5)
+          if (!o.userData.greeted) { o.userData.greeted = true; emote(o, 'wave') }
+        } else if (d > 16) o.userData.greeted = false
+        walk(o, 0, false)
+      }
       me.rotation.y = face
       const far = live.current.far
       // 시선 높이: 기본 각도에 위아래 조절을 더하고, 땅에 붙거나 머리 위를 넘지 않게 막는다
@@ -770,7 +824,7 @@ export default function City3D(props: City3DProps) {
       mark.userData = { baseY: 7.7, phase: i }
       if (!n.done) d.bob.push(mark)
       g.add(name, mark)
-      g.userData = { kind: 'npc', id: n.id }
+      Object.assign(g.userData, { kind: 'npc', id: n.id })
       d.group.add(g)
     })
 
