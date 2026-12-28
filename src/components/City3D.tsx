@@ -222,7 +222,10 @@ function loadModel(url: string, rig: boolean) {
       let hasSkin = false
       gltf.scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) hasSkin = true })
       if (rig && !hasSkin) return { root: rigModel(gltf.scene), rigged: true, clips: [] }
-      return { root: gltf.scene, rigged: false, clips: gltf.animations }
+      // 동작이 든 모델: 걷기 동작을 고르고, 제자리에서 걷도록 몸통의 앞뒤·좌우 이동은 뺀다
+      const clip = gltf.animations.find((c) => /walk/i.test(c.name)) ?? gltf.animations[0]
+      if (clip) for (const tr of clip.tracks) if (/Hips\.position$/.test(tr.name)) { const v = tr.values; for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2] } }
+      return { root: gltf.scene, rigged: false, clips: clip ? [clip] : [] }
     })
     tplCache.set(url, pr)
   }
@@ -252,8 +255,10 @@ export function figure(char: CharId) {
         g.userData.bones = { legs: [b('legA'), b('legB')], arms: [b('armA'), b('armB')] }
       } else if (tpl.clips.length) {
         const mixer = new THREE.AnimationMixer(m)
-        mixer.clipAction(tpl.clips[0]).play()
+        const act = mixer.clipAction(tpl.clips[0])
+        act.play()
         g.userData.mixer = mixer
+        g.userData.act = act
         g.userData.mixT = performance.now()
       }
     }).catch(() => { /* 파일을 못 읽으면 도형 모형 유지 */ })
@@ -375,7 +380,8 @@ export function walk(g: THREE.Object3D, phase: number, on: boolean) {
     if (mixer) {
       // 걷기 동작이 들어 있는 모델: 움직일 때만 재생
       const now = performance.now()
-      mixer.update(Math.min(0.05, (now - g.userData.mixT) / 1000) * k)
+      ;(g.userData.act as THREE.AnimationAction).setEffectiveWeight(k)   // 멈추면 선 자세로 돌아간다
+      mixer.update(Math.min(0.05, (now - g.userData.mixT) / 1000))
       g.userData.mixT = now
     } else if (g.userData.bones) {
       // 게임에서 만든 뼈대: 다리와 팔을 앞뒤로 번갈아 흔든다
