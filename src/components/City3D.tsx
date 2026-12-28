@@ -128,7 +128,7 @@ const FIG_IDS: CharId[] = ['boy', 'boy2', 'girl', 'girl2', 'girl3', 'boy3', 'gir
 const others = (mine: CharId) => { const l = FIG_IDS.filter((c) => c !== mine && c !== 'robot'); return l.length >= 10 ? l : l.concat(l) }
 
 // 입체 모델 파일(GLB)이 준비된 캐릭터. 없는 캐릭터는 도형 모형을 그대로 쓴다.
-const MODELS: Partial<Record<CharId, string>> = { boy2: 'models/boy2.glb' }
+const MODELS: Partial<Record<CharId, string>> = Object.fromEntries(FIG_IDS.map((c) => [c, `models/${c}.glb`]))
 const FIG_H = 5 // 캐릭터 키(장면 단위)
 const gltfCache = new Map<string, Promise<GLTF>>()
 function loadModel(url: string) {
