@@ -391,7 +391,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
           <Suspense fallback={<div className="absolute inset-0 flex items-center justify-center font-bold text-navy-700">🏙️ 도시를 불러오는 중…</div>}>
             <City3D posRef={posRef} char={s.profile?.char ?? 'boy'} name={s.profile?.name ?? ''} far={far} goal={guide && quest ? quest.at : null} yawRef={yawRef} spinRef={spinRef} tiltRef={tiltRef} zoomRef={zoomRef} runRef={runRef} emoteRef={emoteRef} onPick={pick3d} onFail={() => { toast('이 기기에서는 3D 화면을 열 수 없어 2D 지도로 보여 드려요'); onNo3D?.() }}
               buildings={MISSIONS.map((m) => ({ id: m.id, x: SPOTS[m.id].x, y: SPOTS[m.id].y, w: BW, h: BH, name: SPOTS[m.id].name, no: m.no, color: m.color, icon: m.icon, open: isOpen(m.id), done: !!s.done[m.id] }))}
-              npcs={NPCS.map((n) => ({ id: n.id, name: n.name, face: n.face, x: n.x, y: n.y, done: cp.talked.includes(n.id) }))}
+              npcs={NPCS.map((n) => ({ id: n.id, name: n.name, face: n.face, x: n.x, y: n.y, done: cp.talked.includes(n.id), model: n.model }))}
               spots={SPOTS_TO_SEE.map((p) => { const game = (GAME_IDS as readonly string[]).includes(p.id); return { id: p.id, name: p.name, icon: p.icon, x: p.x, y: p.y, game: game || p.id === 'arcade', done: game ? gameDone(p.id) : cp.seen.includes(p.id) } })}
               coins={COINS.filter((c) => !cp.coins.includes(c.id))} />
           </Suspense>

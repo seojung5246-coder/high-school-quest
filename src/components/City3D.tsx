@@ -20,7 +20,7 @@ export interface City3DProps {
   char: CharId
   name: string
   buildings: { id: string; x: number; y: number; w: number; h: number; name: string; no: string; color: string; icon: string; open: boolean; done: boolean }[]
-  npcs: { id: string; name: string; face: string; x: number; y: number; done: boolean }[]
+  npcs: { id: string; name: string; face: string; x: number; y: number; done: boolean; model?: string }[]
   spots: { id: string; name: string; icon: string; x: number; y: number; done: boolean; game?: boolean }[]
   coins: { id: string; x: number; y: number }[]
   far: boolean
@@ -216,7 +216,8 @@ function rigModel(scene: THREE.Object3D): THREE.Object3D {
   return root
 }
 
-function loadModel(url: string, rig: boolean) {
+const IDLE_DONOR = 'models/boy4.glb'
+function loadModel(url: string, rig: boolean): Promise<Tpl> {
   let pr = tplCache.get(url)
   if (!pr) {
     const ld = new GLTFLoader()
@@ -234,6 +235,11 @@ function loadModel(url: string, rig: boolean) {
       }
       if (!clips.walk && gltf.animations[0]) clips.walk = gltf.animations[0]
       for (const key of ['walk', 'run']) for (const tr of clips[key]?.tracks ?? []) if (/Hips\.position$/.test(tr.name)) { const v = tr.values; for (let i = 3; i < v.length; i += 3) { v[i] = v[0]; v[i + 2] = v[2] } }
+      // 서 있기 동작이 없는 모델(선생님 등)은 뼈 이름이 같은 학생 모델의 서 있기 동작을 빌려 쓴다 (회전만). 원피스 선생님은 뼈대 기본 자세가 달라 팔이 올라가므로 뺀다
+      if (!clips.idle && clips.walk && url !== IDLE_DONOR && !/npc_dress/.test(url)) return loadModel(IDLE_DONOR, false).then((d) => {
+        if (d.clips.idle) clips.idle = new THREE.AnimationClip('Idle_borrowed', d.clips.idle.duration, d.clips.idle.tracks.filter((t) => /\.quaternion$/.test(t.name)).map((t) => t.clone()))
+        return { root: gltf.scene, rigged: false, clips }
+      }, () => ({ root: gltf.scene, rigged: false, clips }))
       return { root: gltf.scene, rigged: false, clips }
     })
     tplCache.set(url, pr)
@@ -241,10 +247,11 @@ function loadModel(url: string, rig: boolean) {
   return pr
 }
 
-export function figure(char: CharId) {
+/** model: 학생 캐릭터가 아닌 사람(선생님 등)의 모델 이름. 주면 그 모델을 쓴다 */
+export function figure(char: CharId, model?: string) {
   const g = figurePrim(char)
   const prim = [...g.children]   // 모델이 오면 도형 모형만 치운다 (이름표 등 나중에 붙인 것은 남긴다)
-  const url = MODELS[char]
+  const url = model ? `models/${model}.glb` : MODELS[char]
   if (url) {
     loadModel(url, char !== 'robot').then((tpl) => {
       const m = cloneSkinned(tpl.root)
@@ -550,7 +557,8 @@ export default function City3D(props: City3DProps) {
       [[80, 236], [1120, 236]], [[1120, 276], [80, 276]], [[400, 230], [400, 560]], [[800, 560], [800, 230]],
       [[80, 556], [1120, 556]], [[90, 830], [1110, 830]], [[1110, 860], [90, 860]], [[300, 820], [300, 1270]], [[900, 1270], [900, 820]], [[100, 1245], [1100, 1245]],
     ] as [number, number][][]).map((path, i) => {
-      const g = figure(others(live.current.char)[i % 10])
+      // 행인 10명 중 3명은 어른(선생님)
+      const g = figure(others(live.current.char)[i % 10], ({ 2: 'npc_tracksuit', 5: 'npc_dress', 8: 'npc_suit' } as Record<number, string>)[i])
       g.scale.setScalar(0.85)
       scene.add(g)
       const [a, b] = path
@@ -815,7 +823,7 @@ export default function City3D(props: City3DProps) {
     for (const b of p.buildings) { const g = building(b); d.fade.push(g); d.group.add(g) }
 
     p.npcs.forEach((n, i) => {
-      const g = figure(others(live.current.char)[(i + 2) % 10])
+      const g = figure(others(live.current.char)[(i + 2) % 10], n.model)
       g.position.set(n.x * S, 0, n.y * S)
       const name = label(`${n.face} ${n.name}`, { h: 1.5 })
       name.position.set(0, 6, 0)
