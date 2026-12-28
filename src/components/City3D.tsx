@@ -124,6 +124,9 @@ export function person(body: string, robot = false) {
 const FIG_IDS: CharId[] = ['boy', 'boy2', 'girl', 'girl2', 'girl3', 'boy3', 'girl4', 'girl5', 'boy4', 'girl6', 'girl7', 'robot']
 
 /** 클레이 그림을 본뜬 입체 캐릭터. 앞쪽은 +z. */
+/** 내가 고른 캐릭터와 로봇을 뺀 학생들: 도시의 NPC와 행인으로 쓴다 */
+const others = (mine: CharId) => { const l = FIG_IDS.filter((c) => c !== mine && c !== 'robot'); return l.length >= 10 ? l : l.concat(l) }
+
 // 입체 모델 파일(GLB)이 준비된 캐릭터. 없는 캐릭터는 도형 모형을 그대로 쓴다.
 const MODELS: Partial<Record<CharId, string>> = { boy2: 'models/boy2.glb' }
 const FIG_H = 5 // 캐릭터 키(장면 단위)
@@ -424,7 +427,7 @@ export default function City3D(props: City3DProps) {
       [[80, 236], [1120, 236]], [[1120, 276], [80, 276]], [[400, 230], [400, 560]], [[800, 560], [800, 230]],
       [[80, 556], [1120, 556]], [[90, 830], [1110, 830]], [[1110, 860], [90, 860]], [[300, 820], [300, 1270]], [[900, 1270], [900, 820]], [[100, 1245], [1100, 1245]],
     ] as [number, number][][]).map((path, i) => {
-      const g = figure(FIG_IDS[i % 11])
+      const g = figure(others(live.current.char)[i % 10])
       g.scale.setScalar(0.85)
       scene.add(g)
       const [a, b] = path
@@ -655,7 +658,7 @@ export default function City3D(props: City3DProps) {
     for (const b of p.buildings) { const g = building(b); d.fade.push(g); d.group.add(g) }
 
     p.npcs.forEach((n, i) => {
-      const g = figure(FIG_IDS[(i + 2) % 11])
+      const g = figure(others(live.current.char)[(i + 2) % 10])
       g.position.set(n.x * S, 0, n.y * S)
       const name = label(`${n.face} ${n.name}`, { h: 1.5 })
       name.position.set(0, 6, 0)
