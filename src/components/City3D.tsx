@@ -149,7 +149,26 @@ export function figure(char: CharId) {
       const k = FIG_H / (box.max.y - box.min.y)
       m.scale.setScalar(k)
       m.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k)
-      m.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+      m.traverse((o) => {
+        const me = o as THREE.Mesh
+        if (!me.isMesh) return
+        me.castShadow = true
+        // 그림처럼 밝은 점토 느낌: 금속성 제거, 그늘진 면도 원래 색이 보이게
+        const mt = me.material as THREE.MeshStandardMaterial
+        if (!mt.userData.clay) {
+          mt.userData.clay = true
+          mt.metalness = 0
+          mt.metalnessMap = null
+          mt.roughness = 0.9
+          mt.roughnessMap = null
+          mt.emissive = new THREE.Color('#ffffff')
+          mt.emissiveMap = mt.map
+          mt.emissiveIntensity = 0.38
+          if (mt.map) { mt.map.generateMipmaps = false; mt.map.minFilter = THREE.LinearFilter; mt.map.needsUpdate = true }
+          mt.normalMap = null
+          mt.needsUpdate = true
+        }
+      })
       const holder = new THREE.Group()
       holder.add(m)
       g.clear()
