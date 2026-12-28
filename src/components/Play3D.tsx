@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { CharId } from '../types'
-import { dispose, figure, label, mesh, person, std, walk } from './City3D'
+import { dispose, figure, label, mesh, others, person, std, walk } from './City3D'
 import { play } from '../lib/sound'
 
 /**
@@ -93,7 +93,20 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
     }
     const box = (w: number, h: number, d: number, c: string, x: number, y: number, z: number, o?: THREE.MeshStandardMaterialParameters) => { const m = mesh(new THREE.BoxGeometry(w, h, d), std(c, o), x, y, z); scene.add(m); return m }
     const ball = (r: number, c: string, x: number, y: number, z: number, o?: THREE.MeshStandardMaterialParameters) => { const m = mesh(new THREE.SphereGeometry(r, 20, 16), std(c, o), x, y, z); scene.add(m); return m }
-    const bot = (c: string, x: number, z: number) => { const g = person(c); g.scale.setScalar(0.8); g.position.set(x, 0, z); scene.add(g); return g }
+    // 상대 캐릭터: 내가 고르지 않은 학생들. 색(팀·술래 구분)은 발밑 고리와 머리 위 구슬로 보여 준다
+    const botList: THREE.Object3D[] = [], pool = others(char)
+    const bot = (c: string, x: number, z: number) => {
+      const g = figure(pool[botList.length % pool.length])
+      const ring = mesh(new THREE.RingGeometry(1.25, 1.8, 28), std(c, { emissive: c, emissiveIntensity: 0.35, side: THREE.DoubleSide }), 0, 0.06, 0, false)
+      ring.rotation.x = -Math.PI / 2
+      const dot = mesh(new THREE.SphereGeometry(0.42, 14, 10), std(c, { emissive: c, emissiveIntensity: 0.45 }), 0, 6.1, 0, false)
+      g.add(ring, dot)
+      g.scale.setScalar(0.8); g.position.set(x, 0, z); scene.add(g)
+      Object.assign(g.userData, { lx: x, lz: z, ph: Math.random() * 6, ry: 0 })
+      botList.push(g)
+      return g
+    }
+    const plainBot = (c: string, x: number, z: number) => { const g = person(c); g.scale.setScalar(0.8); g.position.set(x, 0, z); scene.add(g); return g }
     const tint = (m: THREE.Object3D, c: string) => ((m as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(c)
 
     // 내 캐릭터
@@ -859,7 +872,7 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
 
     if (type === 'odd') {
       addPlat(0, 0, 0, 36, 36, '#dfe7ff')
-      const crowd = Array.from({ length: 20 }, () => ({ g: bot('#888888', 0, 0), tx: 0, tz: 0 }))
+      const crowd = Array.from({ length: 20 }, () => ({ g: plainBot('#888888', 0, 0), tx: 0, tz: 0 }))
       let odd = 0, round = 0, n = 0
       const setup = () => {
         round++; n = Math.min(20, 9 + round * 2)
@@ -989,7 +1002,15 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
         }
         if (!grounded) { stand = null; air += dt } else { if (!wasGround && air > 0.3 && landed && stand) landed(stand); air = 0 }
         if (pos.y < -20) onFall()
+        for (const b of botList) b.userData.ry = b.rotation.y
         update(dt)
+        // 상대 캐릭터도 움직일 때 걷는 동작을 하고, 게임이 방향을 정하지 않으면 가는 쪽을 본다
+        for (const b of botList) {
+          const U = b.userData, dx = b.position.x - U.lx, dz = b.position.z - U.lz, mv = Math.hypot(dx, dz) > 0.004
+          if (mv) { U.ph += dt * 11; if (b.rotation.y === U.ry) b.rotation.y = Math.atan2(dx, dz) }
+          U.lx = b.position.x; U.lz = b.position.z
+          walk(b, U.ph, mv)
+        }
         me.position.set(pos.x, pos.y + (moving && grounded ? Math.abs(Math.sin(stepT)) * 0.05 : 0), pos.z)
         walk(me, stepT, moving)
         me.rotation.y = face

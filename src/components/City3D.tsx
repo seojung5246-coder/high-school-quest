@@ -131,7 +131,7 @@ const FIG_IDS: CharId[] = ['boy', 'boy2', 'girl', 'girl2', 'girl3', 'boy3', 'gir
 
 /** 클레이 그림을 본뜬 입체 캐릭터. 앞쪽은 +z. */
 /** 내가 고른 캐릭터와 로봇을 뺀 학생들: 도시의 NPC와 행인으로 쓴다 */
-const others = (mine: CharId) => { const l = FIG_IDS.filter((c) => c !== mine && c !== 'robot'); return l.length >= 10 ? l : l.concat(l) }
+export const others = (mine: CharId) => { const l = FIG_IDS.filter((c) => c !== mine && c !== 'robot'); return l.length >= 10 ? l : l.concat(l) }
 
 // 입체 모델 파일(GLB)이 준비된 캐릭터. 없는 캐릭터는 도형 모형을 그대로 쓴다.
 const MODELS: Partial<Record<CharId, string>> = Object.fromEntries(FIG_IDS.map((c) => [c, `models/${c}.glb`]))

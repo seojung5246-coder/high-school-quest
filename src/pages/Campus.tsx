@@ -516,7 +516,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
         )}
         {three && !inside && <button onClick={() => { play('click'); setFar(!far) }} className="absolute left-3 top-3 rounded-full border-0 bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">{far ? '🔍 가까이 보기' : '🔭 멀리 보기'}</button>}
         {three && !inside && (
-          <div className="absolute left-3 top-12 flex flex-col items-start gap-1">
+          <div className="absolute left-3 top-28 flex flex-col items-start gap-1">
             <button aria-pressed={runOn} title="달리기 켜기/끄기 (Shift 키를 누르고 있어도 달려요)" onClick={() => { const v = !runOn; setRunOn(v); runRef.current = v }} className={`h-11 rounded-2xl border-0 px-3 text-sm font-bold text-white ${runOn ? 'bg-mint-600' : 'bg-navy-900/70'}`}>🏃 달리기</button>
             {([['wave', '👋', '손 흔들어 인사하기 (1 키)'], ['dance', '💃', '기뻐서 춤추기 (2 키)'], ['jump', '🤸', '신나게 점프하기 (3 키)']] as ['wave' | 'dance' | 'jump', string, string][]).map(([n, t, aria]) => (
               <button key={n} aria-label={aria} title={aria} onClick={() => { emoteRef.current = n }} className="flex h-11 w-11 items-center justify-center rounded-2xl border-0 bg-navy-900/70 text-xl active:bg-mint-600">{t}</button>
