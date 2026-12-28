@@ -563,10 +563,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
         )}
         {three && !inside && <button onClick={() => { play('click'); setFar(!far) }} className="absolute left-3 top-3 rounded-full border-0 bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">{far ? '🔍 가까이 보기' : '🔭 멀리 보기'}</button>}
         {three && !inside && (
-          <button onClick={() => { play('click'); setMapOpen(true) }} title="도시 전체 지도 크게 보기" aria-label="도시 전체 지도 크게 보기" className="absolute right-3 top-24 h-[7.6rem] w-[6.5rem] overflow-hidden rounded-2xl border-2 border-white bg-white/80 p-0 shadow-lg">
-            {cityMap(false)}
-            <span className="absolute inset-x-0 bottom-0 bg-navy-900/70 py-0.5 text-center text-[11px] font-bold text-white">🗺️ 지도 크게</span>
-          </button>
+          <button onClick={() => { play('click'); setMapOpen(true) }} title="도시 전체 지도 보기" className="absolute right-3 top-24 rounded-full border-0 bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">🗺️ 지도</button>
         )}
         {three && !inside && (
           <div className="absolute left-3 top-28 flex flex-col items-start gap-1">
