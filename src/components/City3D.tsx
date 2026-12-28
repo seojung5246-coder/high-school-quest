@@ -1,6 +1,9 @@
 import { useEffect, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import type { CharId } from '../types'
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GAME_ROADS, GAME_TREES, OX_FIELD, OX_O, OX_X, WORLD } from '../data/campus'
 
 /**
@@ -121,7 +124,51 @@ export function person(body: string, robot = false) {
 const FIG_IDS: CharId[] = ['boy', 'boy2', 'girl', 'girl2', 'girl3', 'robot']
 
 /** 클레이 그림을 본뜬 입체 캐릭터. 앞쪽은 +z. */
+// 입체 모델 파일(GLB)이 준비된 캐릭터. 없는 캐릭터는 도형 모형을 그대로 쓴다.
+const MODELS: Partial<Record<CharId, string>> = { boy2: 'models/boy2.glb' }
+const FIG_H = 5 // 캐릭터 키(장면 단위)
+const gltfCache = new Map<string, Promise<GLTF>>()
+function loadModel(url: string) {
+  let pr = gltfCache.get(url)
+  if (!pr) {
+    const ld = new GLTFLoader()
+    ld.setMeshoptDecoder(MeshoptDecoder)
+    pr = ld.loadAsync(import.meta.env.BASE_URL + url)
+    gltfCache.set(url, pr)
+  }
+  return pr
+}
+
 export function figure(char: CharId) {
+  const g = figurePrim(char)
+  const url = MODELS[char]
+  if (url) {
+    loadModel(url).then((gltf) => {
+      const m = cloneSkinned(gltf.scene)
+      const box = new THREE.Box3().setFromObject(m)
+      const k = FIG_H / (box.max.y - box.min.y)
+      m.scale.setScalar(k)
+      m.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k)
+      m.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+      const holder = new THREE.Group()
+      holder.add(m)
+      g.clear()
+      g.add(holder)
+      g.userData.limbs = undefined
+      g.userData.model = holder
+      if (gltf.animations.length) {
+        const mixer = new THREE.AnimationMixer(m)
+        const act = mixer.clipAction(gltf.animations[0])
+        act.play()
+        g.userData.mixer = mixer
+        g.userData.mixT = performance.now()
+      }
+    }).catch(() => { /* 파일을 못 읽으면 도형 모형 유지 */ })
+  }
+  return g
+}
+
+function figurePrim(char: CharId) {
   const g = new THREE.Group()
   const C = { skin: '#ffdfc8', navy: '#2c3768', cream: '#efe6d4', mint: '#8fcaa6', shoe: '#4b4747', white: '#fbfaf6', hair: char === 'girl2' ? '#5b4236' : '#3a3332', dark: '#262a38' }
   const M: Record<string, THREE.MeshStandardMaterial> = {}
@@ -223,9 +270,24 @@ export function figure(char: CharId) {
 
 /** 걷는 동작: 다리와 팔을 앞뒤로 번갈아 흔든다. phase는 걸음 진행도(라디안), on은 걷는 중인지 */
 export function walk(g: THREE.Object3D, phase: number, on: boolean) {
+  const k = (g.userData.walkK = THREE.MathUtils.lerp(g.userData.walkK ?? 0, on ? 1 : 0, 0.25))
+  const holder = g.userData.model as THREE.Group | undefined
+  if (holder) {
+    const mixer = g.userData.mixer as THREE.AnimationMixer | undefined
+    if (mixer) {
+      // 걷기 동작이 들어 있는 모델: 움직일 때만 재생
+      const now = performance.now()
+      mixer.update(Math.min(0.05, (now - g.userData.mixT) / 1000) * k)
+      g.userData.mixT = now
+    } else {
+      // 뼈대가 없는 모델: 좌우로 기우뚱하며 걷는 느낌만
+      holder.rotation.z = Math.sin(phase) * 0.09 * k
+      holder.position.y = Math.abs(Math.sin(phase)) * 0.14 * k
+    }
+    return
+  }
   const L = g.userData.limbs as { legs: THREE.Group[]; arms: THREE.Group[] } | undefined
   if (!L) return
-  const k = (g.userData.walkK = THREE.MathUtils.lerp(g.userData.walkK ?? 0, on ? 1 : 0, 0.25))
   const a = Math.sin(phase) * 0.6 * k
   L.legs.forEach((j, i) => { j.rotation.x = i ? -a : a })
   L.arms.forEach((j, i) => { j.rotation.x = (i ? a : -a) * 0.8 })
