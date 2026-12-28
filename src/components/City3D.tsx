@@ -30,6 +30,8 @@ export interface City3DProps {
   yawRef: MutableRefObject<number>
   /** 화면의 회전 버튼을 누르고 있는 동안 -1 / 1 */
   spinRef: MutableRefObject<number>
+  /** 화면의 확대(1)·축소(-1) 버튼을 누르고 있는 동안의 값 */
+  zoomRef?: MutableRefObject<number>
   /** 화면의 위아래 시선 버튼을 누르고 있는 동안 -1(내려다보기) / 1(올려 보기) */
   tiltRef: MutableRefObject<number>
   onPick: (t: Pick3D) => void
@@ -518,8 +520,24 @@ export default function City3D(props: City3DProps) {
     const cv = renderer.domElement
     let drag: { x: number; y: number; moved: boolean } | null = null, dragged = false
     let pitch = 0 // 기본 시선에서 위아래로 더한 각도. 양수면 더 위에서 내려다본다
-    const pd = (e: PointerEvent) => { drag = { x: e.clientX, y: e.clientY, moved: false }; dragged = false }
+    let zoom = 1 // 카메라 거리 배율. 작을수록 가까이(확대)
+    const setZoom = (z: number) => { zoom = Math.max(0.35, Math.min(1.9, z)) }
+    const pts = new Map<number, { x: number; y: number }>()
+    let pinch = 0
+    const pd = (e: PointerEvent) => {
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); drag = null; dragged = true; return }
+      drag = { x: e.clientX, y: e.clientY, moved: false }; dragged = false
+    }
     const pm = (e: PointerEvent) => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pts.size >= 2) {
+        // 두 손가락 벌리기·오므리기
+        const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y)
+        if (pinch > 0 && d > 0) setZoom(zoom * pinch / d)
+        pinch = d
+        return
+      }
       if (!drag) return
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y
       if (!drag.moved && Math.hypot(dx, dy) < 8) return
@@ -530,11 +548,13 @@ export default function City3D(props: City3DProps) {
       drag.x = e.clientX
       cv.style.cursor = 'grabbing'
     }
-    const pu = () => { drag = null; cv.style.cursor = 'grab' }
+    const pu = (e: PointerEvent) => { pts.delete(e.pointerId); pinch = 0; drag = null; cv.style.cursor = 'grab' }
+    const wheel = (e: WheelEvent) => { e.preventDefault(); setZoom(zoom * Math.exp(e.deltaY * 0.0012)) }
+    cv.addEventListener('wheel', wheel, { passive: false })
     cv.addEventListener('pointerdown', pd); window.addEventListener('pointermove', pm); window.addEventListener('pointerup', pu); window.addEventListener('pointercancel', pu)
     const turn = new Set<string>()
     const typing = (e: KeyboardEvent) => ['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)
-    const kd = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (!typing(e) && ['q', 'e', 'r', 'f'].includes(k)) turn.add(k) }
+    const kd = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); if (!typing(e) && ['q', 'e', 'r', 'f', 'z', 'x'].includes(k)) turn.add(k) }
     const ku = (e: KeyboardEvent) => turn.delete(e.key.toLowerCase())
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku)
     renderer.domElement.addEventListener('click', click)
@@ -562,7 +582,8 @@ export default function City3D(props: City3DProps) {
       const far = live.current.far
       // 시선 높이: 기본 각도에 위아래 조절을 더하고, 땅에 붙거나 머리 위를 넘지 않게 막는다
       pitch += ((turn.has('r') ? 1 : 0) - (turn.has('f') ? 1 : 0) - live.current.tiltRef.current) * dt * 1.2
-      const base = far ? 0.66 : 0.46, R = far ? 55 : 28
+      setZoom(zoom * Math.exp(((turn.has('x') ? 1 : 0) - (turn.has('z') ? 1 : 0) - (live.current.zoomRef?.current ?? 0)) * dt * 1.4))
+      const base = far ? 0.66 : 0.46, R = (far ? 55 : 28) * zoom
       pitch = Math.max(0.1 - base, Math.min(1.45 - base, pitch))
       const back = R * Math.cos(base + pitch), high = 3.5 + R * Math.sin(base + pitch) - (far ? 0 : 0)
       live.current.yawRef.current += ((turn.has('q') ? 1 : 0) - (turn.has('e') ? 1 : 0) + live.current.spinRef.current) * dt * 2.2
@@ -637,7 +658,7 @@ export default function City3D(props: City3DProps) {
       cancelAnimationFrame(raf)
       ro.disconnect()
       renderer.domElement.removeEventListener('click', click)
-      cv.removeEventListener('pointerdown', pd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('pointercancel', pu)
+      cv.removeEventListener('wheel', wheel); cv.removeEventListener('pointerdown', pd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('pointercancel', pu)
       window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku)
       dispose(scene)
       renderer.dispose()

@@ -134,6 +134,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
   const yawRef = useRef(0)
   const spinRef = useRef(0)
   const tiltRef = useRef(0)
+  const zoomRef = useRef(0)
   const threeRef = useRef(three)
   /** 3D에서 들어가 있는 건물 (밖에 있으면 null) */
   const [inside, setInside] = useState<MissionId | null>(() => (three ? (backRoom() as MissionId | null) : null))
@@ -380,7 +381,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
           </Suspense>
         ) : three ? (
           <Suspense fallback={<div className="absolute inset-0 flex items-center justify-center font-bold text-navy-700">🏙️ 도시를 불러오는 중…</div>}>
-            <City3D posRef={posRef} char={s.profile?.char ?? 'boy'} name={s.profile?.name ?? ''} far={far} goal={guide && quest ? quest.at : null} yawRef={yawRef} spinRef={spinRef} tiltRef={tiltRef} onPick={pick3d} onFail={() => { toast('이 기기에서는 3D 화면을 열 수 없어 2D 지도로 보여 드려요'); onNo3D?.() }}
+            <City3D posRef={posRef} char={s.profile?.char ?? 'boy'} name={s.profile?.name ?? ''} far={far} goal={guide && quest ? quest.at : null} yawRef={yawRef} spinRef={spinRef} tiltRef={tiltRef} zoomRef={zoomRef} onPick={pick3d} onFail={() => { toast('이 기기에서는 3D 화면을 열 수 없어 2D 지도로 보여 드려요'); onNo3D?.() }}
               buildings={MISSIONS.map((m) => ({ id: m.id, x: SPOTS[m.id].x, y: SPOTS[m.id].y, w: BW, h: BH, name: SPOTS[m.id].name, no: m.no, color: m.color, icon: m.icon, open: isOpen(m.id), done: !!s.done[m.id] }))}
               npcs={NPCS.map((n) => ({ id: n.id, name: n.name, face: n.face, x: n.x, y: n.y, done: cp.talked.includes(n.id) }))}
               spots={SPOTS_TO_SEE.map((p) => { const game = (GAME_IDS as readonly string[]).includes(p.id); return { id: p.id, name: p.name, icon: p.icon, x: p.x, y: p.y, game: game || p.id === 'arcade', done: game ? gameDone(p.id) : cp.seen.includes(p.id) } })}
@@ -508,7 +509,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
         {three && !inside && <button onClick={() => { play('click'); setFar(!far) }} className="absolute left-3 top-3 rounded-full border-0 bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">{far ? '🔍 가까이 보기' : '🔭 멀리 보기'}</button>}
         {three && !inside && (
           <div className="absolute bottom-3 right-3 grid grid-cols-2 gap-1">
-            {([[tiltRef, 1, '⤒', '시선을 위로 올리기 (낮은 눈높이)'], [tiltRef, -1, '⤓', '시선을 아래로 내리기 (위에서 내려다보기)'], [spinRef, 1, '⟲', '시점을 왼쪽으로 돌리기'], [spinRef, -1, '⟳', '시점을 오른쪽으로 돌리기']] as [typeof spinRef, number, string, string][]).map(([ref, d, t, aria]) => (
+            {([[zoomRef, 1, '＋', '확대 (가까이 보기)'], [zoomRef, -1, '－', '축소 (멀리 보기)'], [tiltRef, 1, '⤒', '시선을 위로 올리기 (낮은 눈높이)'], [tiltRef, -1, '⤓', '시선을 아래로 내리기 (위에서 내려다보기)'], [spinRef, 1, '⟲', '시점을 왼쪽으로 돌리기'], [spinRef, -1, '⟳', '시점을 오른쪽으로 돌리기']] as [typeof spinRef, number, string, string][]).map(([ref, d, t, aria]) => (
               <button key={t} aria-label={aria} title={aria} className="flex h-11 w-11 items-center justify-center rounded-2xl border-0 bg-navy-900/70 text-2xl text-white active:bg-mint-600" style={{ touchAction: 'none', userSelect: 'none' }}
                 onPointerDown={(e) => { e.preventDefault(); ref.current = d }} onPointerUp={() => { ref.current = 0 }} onPointerLeave={() => { ref.current = 0 }} onPointerCancel={() => { ref.current = 0 }}>{t}</button>
             ))}
@@ -561,7 +562,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
         <button onClick={() => { play('click'); toggleFull() }} aria-pressed={full} className="absolute right-3 top-11 z-10 rounded-full border-0 bg-navy-900/80 px-3 py-1.5 text-xs font-bold text-white">{full ? '✕ 전체 화면 끝내기' : '⛶ 전체 화면'}</button>
         {!inside && <div className="pointer-events-none absolute right-3 top-3 rounded-full bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">🧭 탐험 {explored}/{exploreMax} · ⭐ {cp.coins.length}/{COINS.length}</div>}
       </div>
-      <p className="mt-2 text-sm text-navy-500">🎮 <b>이동</b>: 방향키(또는 W·A·S·D), 가고 싶은 곳·사람·건물 누르기, 화면의 방향 버튼 · <b>말 걸기·살펴보기·입장</b>: 가까이 가서 Enter 키 또는 화면의 버튼{three && <> · <b>시점 돌리기</b>: 화면 끌기(좌우로 돌리기, 위아래로 시선 높이), Q·E 키(좌우), R·F 키(위아래), 오른쪽 아래 버튼</>}</p>
+      <p className="mt-2 text-sm text-navy-500">🎮 <b>이동</b>: 방향키(또는 W·A·S·D), 가고 싶은 곳·사람·건물 누르기, 화면의 방향 버튼 · <b>말 걸기·살펴보기·입장</b>: 가까이 가서 Enter 키 또는 화면의 버튼{three && <> · <b>시점 돌리기</b>: 화면 끌기(좌우로 돌리기, 위아래로 시선 높이), Q·E 키(좌우), R·F 키(위아래), 마우스 휠·두 손가락·Z·X 키·＋－ 버튼(확대·축소), 오른쪽 아래 버튼</>}</p>
 
       {/* 탐험 수첩 */}
       <section className="clay mt-3 p-4">
