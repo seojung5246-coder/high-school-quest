@@ -1,6 +1,7 @@
 import { useStore } from '../store'
 import { MISSIONS, levelOf } from '../data/guide'
-import { Character, CHAR_NAMES } from '../components/Character'
+import { Character, CHAR_NAMES, CHAR_IDS, CHAR_KIND } from '../components/Character'
+import type { CharId } from '../types'
 import { Bar, Modal } from '../components/ui'
 import { Arcade } from '../components/Arcade'
 import { play } from '../lib/sound'
@@ -8,13 +9,20 @@ import { useState } from 'react'
 import CampusMap from './Campus'
 
 export default function Home() {
-  const { s, xp, isOpen, go, toast } = useStore()
+  const { s, set, xp, isOpen, go, toast } = useStore()
   const p = s.profile!
   const lv = levelOf(xp)
   const doneCount = Object.values(s.done).filter(Boolean).length
   type HomeView = 'city' | 'map' | 'cards'
   const [mode, setMode] = useState<HomeView>(() => { const v = localStorage.getItem('hsq.homeView2'); return v === 'cards' || v === 'map' ? v : 'city' })
   const [arcade, setArcade] = useState(false)
+  // 캐릭터·이름 바꾸기: 진행 기록(XP·배지·미션)은 그대로 두고 프로필만 고친다
+  const [edit, setEdit] = useState<null | { school: string; grade: string; name: string; char: CharId }>(null)
+  const saveEdit = () => {
+    if (!edit || !edit.name.trim()) return
+    set((st) => ({ ...st, profile: { ...st.profile!, school: edit.school.trim(), grade: edit.grade, name: edit.name.trim(), char: edit.char } }))
+    setEdit(null); play('ok'); toast('✏️ 캐릭터와 이름을 바꿨어요')
+  }
   const pick = (v: HomeView) => { setMode(v); localStorage.setItem('hsq.homeView2', v); play('click') }
   const nextMission = MISSIONS.find((m) => !s.done[m.id] && isOpen(m.id))
 
@@ -28,6 +36,7 @@ export default function Home() {
             <div className="text-2xl font-black">{p.name}</div>
             <div className="mt-1 inline-block rounded-full bg-mint-500 px-3 py-0.5 text-sm font-black text-navy-950">Lv.{lv.lv} {lv.name}</div>
             <div className="mt-1 text-xs text-navy-300">함께하는 캐릭터: {CHAR_NAMES[p.char]}</div>
+            <button className="mt-1.5 rounded-full border-0 bg-white/15 px-3 py-1 text-xs font-bold text-white" onClick={() => { play('click'); setEdit({ school: p.school ?? '', grade: p.grade, name: p.name, char: p.char }) }}>✏️ 캐릭터·이름 바꾸기</button>
           </div>
         </div>
         <div className="grid content-center gap-3 sm:grid-cols-3">
@@ -66,7 +75,7 @@ export default function Home() {
         <button className="chip" onClick={() => { play('click'); setArcade(true) }}>🕹️ 오락실 {MISSIONS.filter((m) => s.done[m.id]).length * 6}/36</button>
       </div>
       {arcade && <Modal wide onClose={() => setArcade(false)}><Arcade /><button className="btn btn-navy mt-4 w-full" onClick={() => setArcade(false)}>닫기</button></Modal>}
-      {mode !== 'cards' ? <CampusMap key={mode} three={mode === 'city'} onNo3D={() => pick('map')} /> : (
+      {mode !== 'cards' ? <CampusMap key={mode + p.char + p.name} three={mode === 'city'} onNo3D={() => pick('map')} /> : (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {MISSIONS.map((m) => {
           const open = isOpen(m.id), done = s.done[m.id]
@@ -96,6 +105,36 @@ export default function Home() {
         <span>💾 활동 내용은 자동으로 저장돼요. 새로고침해도 이어서 할 수 있어요.</span>
         <button className="border-0 bg-transparent font-bold text-navy-500 underline" onClick={() => go('admin')}>강사용 화면</button>
       </div>
+      {edit && (
+        <Modal wide onClose={() => setEdit(null)}>
+          <h3 className="text-center text-xl font-black">✏️ 캐릭터·이름 바꾸기</h3>
+          <p className="mt-1 text-center text-sm text-navy-500">점수(XP), 배지, 미션 기록은 그대로 남아요.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <label className="block"><span className="mb-1 block text-sm font-bold">학교명 <span className="font-normal text-navy-500">(선택)</span></span>
+              <input className="field" value={edit.school} onChange={(e) => setEdit({ ...edit, school: e.target.value })} placeholder="예: ○○중학교" maxLength={20} /></label>
+            <div><span className="mb-1 block text-sm font-bold">학년</span>
+              <div className="flex gap-1.5">{['1학년', '2학년', '3학년'].map((g) => (
+                <button key={g} type="button" className={`chip flex-1 justify-center ${edit.grade === g ? 'on' : ''}`} onClick={() => setEdit({ ...edit, grade: g })}>{g}</button>
+              ))}</div></div>
+            <label className="block"><span className="mb-1 block text-sm font-bold">이름 또는 닉네임</span>
+              <input className="field" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} maxLength={12} /></label>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+            {CHAR_IDS.map((c) => (
+              <button key={c} type="button" aria-pressed={edit.char === c} onClick={() => { setEdit({ ...edit, char: c }); play('click') }}
+                className={`rounded-2xl border-4 bg-ivory p-1.5 ${edit.char === c ? 'border-mint-500 bg-mint-100' : 'border-transparent'}`}>
+                <div className="flex justify-center"><Character id={c} size={64} /></div>
+                <div className="mt-0.5 text-xs font-black leading-tight">{CHAR_NAMES[c]}</div>
+                <div className="text-[11px] text-navy-500">{CHAR_KIND[c]}</div>
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button className="btn btn-ghost flex-1" onClick={() => setEdit(null)}>취소</button>
+            <button className="btn btn-mint flex-1" disabled={!edit.name.trim()} onClick={saveEdit}>저장</button>
+          </div>
+        </Modal>
+      )}
     </main>
   )
 }
