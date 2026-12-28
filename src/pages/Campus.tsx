@@ -150,6 +150,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
   const oxActive = useRef(false)
   const oxNextRef = useRef<(() => void) | null>(null)
   const [talk, setTalk] = useState<Npc | null>(null)
+  const [mapOpen, setMapOpen] = useState(false)
   const [look, setLook] = useState<Spot | null>(null)
   const cp = s.campus
   const box = useRef<HTMLDivElement>(null)
@@ -366,6 +367,52 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
     else { const p = SPOTS_TO_SEE.find((x) => x.id === t.id)!; walkThen({ x: p.standX, y: p.standY }, () => openSpotRef.current(p)) }
   }
   const explored = cp.talked.length + cp.seen.length
+  /** 도시 전체를 위에서 본 지도. big이면 이름을 적고, 누르면 그곳으로 걸어간다 */
+  const cityMap = (big: boolean) => {
+    const goTo = (f: () => void) => big ? () => { setMapOpen(false); f() } : undefined
+    const hit = big ? { cursor: 'pointer' as const } : undefined
+    const txt = (x: number, y: number, t: string, o: { size?: number; fill?: string } = {}) => big && <text x={x} y={y} textAnchor="middle" fontSize={o.size ?? 30} fontWeight={800} fill={o.fill ?? '#1f2a5c'} stroke="#ffffff" strokeWidth={7} paintOrder="stroke" style={{ pointerEvents: 'none' }}>{t}</text>
+    return (
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-full w-full" role="img" aria-label="도시 전체 지도">
+        <rect width={W} height={H} rx={big ? 24 : 60} fill="#bfe8c8" />
+        <g fill="#f3e9cf">
+          <rect x="30" y="208" width={W - 60} height="96" rx="40" /><rect x="30" y="498" width={W - 60} height="80" rx="38" />
+          <rect x="352" y="208" width="96" height="370" rx="30" /><rect x="752" y="208" width="96" height="370" rx="30" />
+          <ellipse cx="600" cy="640" rx="190" ry="100" />
+          {GAME_ROADS.map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} rx="30" />)}
+        </g>
+        <rect x={OX_O.x} y={OX_O.y} width={OX_O.w} height={OX_O.h} fill="#8fe3c4" /><rect x={OX_X.x} y={OX_X.y} width={OX_X.w} height={OX_X.h} fill="#ff9aa8" />
+        <ellipse cx={POND.x + POND.w / 2} cy={POND.y + POND.h / 2} rx={POND.w / 2} ry={POND.h / 2} fill="#7ccdea" />
+        <rect x="515" y="792" width="170" height="16" rx="8" fill="#7c6ae0" />
+        {txt(600, 770, '🎮 게임 거리 입구', { size: 26, fill: '#4c3fb0' })}
+        {MISSIONS.map((m) => { const b = SPOTS[m.id], open = isOpen(m.id); return (
+          <g key={m.id} style={hit} onClick={goTo(() => walkThen(door(m.id), () => enter(m.id)))}>
+            <rect x={b.x} y={b.y} width={BW} height={BH} rx="18" fill={open ? m.color : '#aab0c4'} stroke="#ffffff" strokeWidth={big ? 5 : 10} />
+            {big && <text x={b.x + BW / 2} y={b.y + 62} textAnchor="middle" fontSize="44">{s.done[m.id] ? '✅' : open ? m.icon : '🔒'}</text>}
+            {big && <text x={b.x + BW / 2} y={b.y + 108} textAnchor="middle" fontSize="27" fontWeight={900} fill="#ffffff">{b.name}</text>}
+            {big && <text x={b.x + BW / 2} y={b.y + 140} textAnchor="middle" fontSize="21" fontWeight={700} fill="#ffffff">MISSION {m.no}</text>}
+          </g>
+        ) })}
+        {SPOTS_TO_SEE.map((p) => (
+          <g key={p.id} style={hit} onClick={goTo(() => walkThen({ x: p.standX, y: p.standY }, () => openSpotRef.current(p)))}>
+            <circle cx={p.x} cy={p.y} r={big ? 24 : 30} fill="#ffd66b" stroke="#ffffff" strokeWidth={big ? 4 : 8} />
+            {big && <text x={p.x} y={p.y + 11} textAnchor="middle" fontSize="28">{p.icon}</text>}
+            {txt(p.x, p.y + 56, p.name, { size: 23 })}
+          </g>
+        ))}
+        {NPCS.map((n) => (
+          <g key={n.id} style={hit} onClick={goTo(() => walkThen({ x: n.x + 48, y: n.y + 6 }, () => { play('click'); setTalk(n) }))}>
+            <circle cx={n.x} cy={n.y} r={big ? 20 : 26} fill={cp.talked.includes(n.id) ? '#3ecfae' : '#ffffff'} stroke="#1f2a5c" strokeWidth={big ? 4 : 8} />
+            {big && <text x={n.x} y={n.y + 9} textAnchor="middle" fontSize="23">{n.face}</text>}
+            {txt(n.x, n.y - 30, n.name, { size: 21 })}
+          </g>
+        ))}
+        {guide && quest && <text x={quest.at.x} y={quest.at.y - (big ? 52 : 20)} textAnchor="middle" fontSize={big ? 46 : 110} style={{ pointerEvents: 'none' }}>📍</text>}
+        <circle cx={pos.x} cy={pos.y} r={big ? 26 : 46} fill="#f43f5e" stroke="#ffffff" strokeWidth={big ? 7 : 16} style={{ pointerEvents: 'none' }} />
+        {txt(pos.x, pos.y + 62, '나', { size: 28, fill: '#e11d48' })}
+      </svg>
+    )
+  }
   const exploreMax = NPCS.length + SPOTS_TO_SEE.length
   const padBtn = (x: number, y: number, label: string, aria: string) => (
     <button aria-label={aria} className="flex h-12 w-12 items-center justify-center rounded-2xl border-0 bg-navy-900/70 text-xl text-white active:bg-mint-600"
@@ -516,6 +563,12 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
         )}
         {three && !inside && <button onClick={() => { play('click'); setFar(!far) }} className="absolute left-3 top-3 rounded-full border-0 bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">{far ? '🔍 가까이 보기' : '🔭 멀리 보기'}</button>}
         {three && !inside && (
+          <button onClick={() => { play('click'); setMapOpen(true) }} title="도시 전체 지도 크게 보기" aria-label="도시 전체 지도 크게 보기" className="absolute right-3 top-24 h-[7.6rem] w-[6.5rem] overflow-hidden rounded-2xl border-2 border-white bg-white/80 p-0 shadow-lg">
+            {cityMap(false)}
+            <span className="absolute inset-x-0 bottom-0 bg-navy-900/70 py-0.5 text-center text-[11px] font-bold text-white">🗺️ 지도 크게</span>
+          </button>
+        )}
+        {three && !inside && (
           <div className="absolute left-3 top-28 flex flex-col items-start gap-1">
             <button aria-pressed={runOn} title="달리기 켜기/끄기 (Shift 키를 누르고 있어도 달려요)" onClick={() => { const v = !runOn; setRunOn(v); runRef.current = v }} className={`h-11 rounded-2xl border-0 px-3 text-sm font-bold text-white ${runOn ? 'bg-mint-600' : 'bg-navy-900/70'}`}>🏃 달리기</button>
             {([['wave', '👋', '손 흔들어 인사하기 (1 키)'], ['dance', '💃', '기뻐서 춤추기 (2 키)'], ['jump', '🤸', '신나게 점프하기 (3 키)']] as ['wave' | 'dance' | 'jump', string, string][]).map(([n, t, aria]) => (
@@ -600,6 +653,17 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
         </div>
       </section>
 
+      {mapOpen && (
+        <Modal wide onClose={() => setMapOpen(false)}>
+          <h3 className="text-center text-xl font-black">🗺️ 도시 전체 지도</h3>
+          <p className="mt-1 text-center text-sm text-navy-500">가고 싶은 건물·사람·장소를 누르면 그곳으로 걸어가요. <b className="text-rose-500">빨간 점</b>이 나, 📍가 지금 할 일이에요.</p>
+          <div className="mx-auto mt-2 w-full max-w-[25rem]">{cityMap(true)}</div>
+          <div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs font-bold text-navy-700">
+            <span>🟦 건물(미션)</span><span>🟡 살펴볼 곳·게임</span><span>⚪ 말 걸 사람 (🟢 만남)</span><span>🔴 나</span>
+          </div>
+          <button className="btn btn-navy mt-3 w-full" onClick={() => setMapOpen(false)}>닫기</button>
+        </Modal>
+      )}
       {talk && <NpcTalk npc={talk} done={cp.talked.includes(talk.id)} onCorrect={() => talked(talk.id)} onClose={() => setTalk(null)} />}
       {look && (
         <Modal wide={look.id === 'arcade'} onClose={() => setLook(null)}>

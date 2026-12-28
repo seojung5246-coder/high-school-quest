@@ -856,37 +856,37 @@ export default function City3D(props: City3DProps) {
     for (const s of p.spots) {
       const g = new THREE.Group()
       g.position.set(s.x * S, 0, s.y * S)
-      let top = 4.6
+      let top = 3.9
       if (s.id === 'fountain') {
         g.add(mesh(new THREE.CylinderGeometry(4.2, 4.6, 0.9, 32), std('#e6e9f6'), 0, 0.45, 0))
         g.add(mesh(new THREE.CylinderGeometry(3.6, 3.6, 0.2, 32), std('#7ccdea', { roughness: 0.15, emissive: '#7ccdea', emissiveIntensity: 0.2 }), 0, 0.92, 0, false))
         g.add(mesh(new THREE.CylinderGeometry(0.5, 0.8, 2.6, 12), std('#e6e9f6'), 0, 1.7, 0))
         g.add(mesh(new THREE.SphereGeometry(0.9, 16, 12), std('#c9f1fb', { roughness: 0.1, emissive: '#c9f1fb', emissiveIntensity: 0.3 }), 0, 3.4, 0))
-        top = 6
+        top = 5.1
       } else if (s.id === 'pond') {
         const rim = mesh(new THREE.CylinderGeometry(1, 1, 0.3, 40), std('#e6d8b4'), 0, 0.15, 0, false); rim.scale.set(10.1, 1, 5.6)
         const water = mesh(new THREE.CylinderGeometry(1, 1, 0.32, 40), std('#7ccdea', { roughness: 0.15, emissive: '#7ccdea', emissiveIntensity: 0.15 }), 0, 0.17, 0, false); water.scale.set(9.5, 1, 5)
         g.add(rim, water)
         for (const [x, z] of [[-2.5, -1], [3.5, 1.6], [0.5, -2.4]]) g.add(mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.1, 12), std('#6cc48c'), x, 0.38, z, false))
-        top = 3.4
+        top = 2.0
       } else if (s.id === 'board') {
         for (const x of [-1.7, 1.7]) g.add(mesh(new THREE.CylinderGeometry(0.15, 0.15, 3.4, 8), std('#a9785a'), x, 1.7, 0))
         g.add(mesh(new THREE.BoxGeometry(4.2, 2.5, 0.3), std('#a9785a'), 0, 2.6, 0))
         g.add(mesh(new THREE.BoxGeometry(3.7, 2, 0.1), std('#ffffff'), 0, 2.6, 0.2, false))
         for (const [x, y, c] of [[-1, 3, '#3ecfae'], [0.6, 2.9, '#ffd66b'], [-0.3, 2.1, '#9b8af0']] as [number, number, string][]) g.add(mesh(new THREE.BoxGeometry(1, 0.6, 0.05), std(c), x, y, 0.27, false))
-        top = 5.2
+        top = 4.6
       } else if (s.id === 'ox') {
         g.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 5, 8), std('#e6e9f6'), 0, 2.5, 0))
         g.add(mesh(new THREE.BoxGeometry(2.4, 1.5, 0.15), std('#ffd66b'), 1.3, 4.2, 0))
         g.add(mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.5, 16), std('#e6e9f6'), 0, 0.25, 0))
-        top = 6.4
+        top = 5.9
       } else if (s.game) {
         const c = s.id === 'calc' ? '#5ec4e8' : s.id === 'arcade' ? '#9b8af0' : '#ff9f6e'
         g.add(mesh(new THREE.BoxGeometry(7, 3.6, 4), std('#fffaf0'), 0, 1.8, -2.6))
         g.add(mesh(new THREE.BoxGeometry(8, 0.7, 5.6), std(c), 0, 4, -2.2))
         g.add(mesh(new THREE.BoxGeometry(5.4, 1.2, 0.3), std(c), 0, 1.2, -0.5, false))
         g.add(mesh(new THREE.BoxGeometry(5, 1.6, 0.2), std('#1f2a5c', { emissive: '#3ecfae', emissiveIntensity: 0.25 }), 0, 2.7, -0.55, false))
-        top = 6.4
+        top = 5.2
       } else {
         g.add(mesh(new THREE.BoxGeometry(2.2, 1.6, 2.2), std('#e6e9f6'), 0, 0.8, 0))
         g.add(mesh(new THREE.CylinderGeometry(0.9, 0.4, 1.3, 16), std('#ffc93c', { metalness: 0.6, roughness: 0.3 }), 0, 2.5, 0))
