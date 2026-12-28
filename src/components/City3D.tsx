@@ -228,7 +228,7 @@ function loadModel(url: string, rig: boolean) {
       if (rig && !hasSkin) return { root: rigModel(gltf.scene), rigged: true, clips: {} }
       // 동작이 든 모델: 걷기 동작을 고르고, 제자리에서 걷도록 몸통의 앞뒤·좌우 이동은 뺀다
       const clips: Record<string, THREE.AnimationClip> = {}
-      for (const [key, re] of [['run', /run/i], ['walk', /walk/i], ['wave', /wave/i], ['dance', /dance/i], ['jump', /jump/i]] as [string, RegExp][]) {
+      for (const [key, re] of [['run', /run/i], ['walk', /walk/i], ['wave', /wave/i], ['dance', /dance/i], ['jump', /jump/i], ['idle', /idle|stand|breath/i]] as [string, RegExp][]) {
         const c = gltf.animations.find((x) => re.test(x.name))
         if (c) clips[key] = c
       }
@@ -398,8 +398,8 @@ export function walk(g: THREE.Object3D, phase: number, on: boolean, run = false)
   const holder = U.model as THREE.Group | undefined
   const A = U.acts as Record<string, THREE.AnimationAction> | undefined
   if (holder && A) {
-    // 동작이 들어 있는 모델: 걷기·달리기·인사·춤·점프를 부드럽게 바꿔 가며 재생. 아무것도 안 하면 선 자세
-    let cur = on ? (run && A.run ? 'run' : 'walk') : ''
+    // 동작이 들어 있는 모델: 걷기·달리기·인사·춤·점프를 부드럽게 바꿔 가며 재생. 아무것도 안 하면 서 있기(Idle) 동작, 없으면 기본 자세
+    let cur = on ? (run && A.run ? 'run' : 'walk') : A.idle ? 'idle' : ''
     if (!on && em && A[em.name]) {
       if (fresh) A[em.name].reset()
       if (em.t > Math.min(A[em.name].getClip().duration, 6)) U.emote = undefined
