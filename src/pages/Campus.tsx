@@ -661,9 +661,21 @@ function NpcTalk({ npc, done, onCorrect, onClose }: { npc: Npc; done: boolean; o
   const [i, setI] = useState(0)
   const [wrong, setWrong] = useState<number[]>([])
   const [ok, setOk] = useState(false)
+  // 질문 10개 가운데 하나를 고른다. 바로 전에 나온 질문은 피하고, 보기 순서도 섞는다
+  const draw = () => {
+    const pool: Round[] = [{ q: npc.q, options: npc.options, a: npc.a, ex: npc.ex }, ...npc.more]
+    const key = `hsq.npc.last.${npc.id}`, last = Number(sessionStorage.getItem(key) ?? -1)
+    let n = Math.floor(Math.random() * pool.length)
+    if (pool.length > 1 && n === last) n = (n + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length
+    sessionStorage.setItem(key, String(n))
+    const r = pool[n], order = r.options.map((_, k) => k).sort(() => Math.random() - 0.5)
+    return { q: r.q, options: order.map((k) => r.options[k]), a: order.indexOf(r.a), ex: r.ex }
+  }
+  const [cur, setCur] = useState(draw)
+  const another = () => { play('click'); setCur(draw()); setWrong([]); setOk(false) }
   const asking = i >= npc.lines.length
   const pick = (k: number) => {
-    if (k === npc.a) { play('ok'); setOk(true); onCorrect() }
+    if (k === cur.a) { play('ok'); setOk(true); onCorrect() }
     else { play('no'); setWrong((w) => [...w, k]) }
   }
   return (
@@ -679,14 +691,15 @@ function NpcTalk({ npc, done, onCorrect, onClose }: { npc: Npc; done: boolean; o
         </>
       ) : (
         <>
-          <p className="mt-3 rounded-2xl bg-ivory p-4 text-lg font-bold leading-relaxed">“{npc.q}”</p>
-          <div className="mt-2 grid gap-2">{npc.options.map((o, k) => {
-            const right = ok && k === npc.a, bad = wrong.includes(k)
+          <p className="mt-3 rounded-2xl bg-ivory p-4 text-lg font-bold leading-relaxed">“{cur.q}”</p>
+          <div className="mt-2 grid gap-2">{cur.options.map((o, k) => {
+            const right = ok && k === cur.a, bad = wrong.includes(k)
             return <button key={o} disabled={ok || bad} onClick={() => pick(k)} className={`rounded-2xl border-4 px-3 py-2 text-left font-bold ${right ? 'border-mint-500 bg-mint-100' : bad ? 'border-navy-100 bg-navy-100 text-navy-500 line-through' : 'border-navy-100 bg-white'}`}>{right ? '✓ ' : ''}{o}</button>
           })}</div>
           {!ok && wrong.length > 0 && <p className="mt-2 text-sm font-bold text-rose-500">괜찮아요, 다시 골라 보세요!</p>}
-          {ok && <p className="anim-rise mt-2 rounded-2xl bg-mint-100 p-3 text-[0.95rem]"><b>맞아요!</b> {npc.ex}{!done && <b> (+{CAMPUS_XP.npc} XP)</b>}</p>}
-          <button className={`btn mt-3 w-full ${ok ? 'btn-navy' : 'btn-ghost'}`} onClick={onClose}>{ok ? '고마워요! 👋' : '나중에 다시 올게요'}</button>
+          {ok && <p className="anim-rise mt-2 rounded-2xl bg-mint-100 p-3 text-[0.95rem]"><b>맞아요!</b> {cur.ex}{!done && <b> (+{CAMPUS_XP.npc} XP)</b>}</p>}
+          {ok && <button className="btn btn-mint mt-3 w-full" onClick={another}>🔄 다른 질문도 풀어 볼래요</button>}
+          <button className={`btn ${ok ? 'mt-2 btn-navy' : 'mt-3 btn-ghost'} w-full`} onClick={onClose}>{ok ? '고마워요! 👋' : '나중에 다시 올게요'}</button>
         </>
       )}
     </Modal>
