@@ -5,7 +5,7 @@ import { dispose, figure, label, mesh, others, person, std, walk } from './City3
 import { play } from '../lib/sound'
 
 /**
- * 오락실의 3D 게임: 내 캐릭터로 달리고 점프하는 놀이용 게임 30종 (서로 다른 유형).
+ * 오락실의 3D 게임: 내 캐릭터로 달리고 점프하는 놀이용 게임 36종 (서로 다른 유형).
  * 달리기·점프·발판·벽·카메라는 함께 쓰고, 게임마다 무대와 규칙만 다르다.
  */
 export type Type3D =
@@ -15,6 +15,7 @@ export type Type3D =
   | 'rain' | 'glass' | 'delivery' | 'breakout' | 'treasure'
   | 'color' | 'race' | 'herd' | 'tron' | 'slide'
   | 'stealth' | 'sokoban' | 'garden' | 'odd' | 'jet'
+  | 'grow' | 'pair' | 'fish' | 'count' | 'stack' | 'simon'
 
 interface Plat {
   x: number; y: number; z: number; w: number; h: number; d: number
@@ -33,7 +34,7 @@ interface Solid { x: number; z: number; w: number; d: number; top: number }
 
 const SPEED = 12, GRAVITY = 32, JUMP = 13.5
 /** 화면 버튼 이름. 빈 글자면 버튼이 없는 게임 */
-const BTN: Partial<Record<Type3D, string>> = { snow: '던지기', jet: '위로!', breakout: '', tron: '', slide: '' }
+const BTN: Partial<Record<Type3D, string>> = { snow: '던지기', jet: '위로!', breakout: '', tron: '', slide: '', fish: '낚아채기!' }
 
 export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char: CharId; name: string; onEnd: (score: number) => void }) {
   const host = useRef<HTMLDivElement>(null)
@@ -925,6 +926,182 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
         if (pos.y < -7 || miss >= 4 || rings[TOTAL - 1].done) finish(score)
       }
       hudText = () => ({ a: `💍 ${score} / ${TOTAL}개`, b: `놓침 ${miss} / 4 · 버튼(스페이스)을 누르고 있으면 올라가요` })
+    }
+
+    // ───────── 차시마다 하나씩 더 열리는 게임 6종 ─────────
+    if (type === 'grow') {
+      // 나보다 작은 별 구슬을 먹으면 내가 커진다. 큰 구슬에 닿으면 작아진다
+      addPlat(0, 0, 0, 46, 46, '#bfe3ff')
+      let sz = 1
+      const mk = () => { const b = rnd(0.5, sz + 1.5); const a = rnd(0, 6.28); return { b, vx: Math.cos(a) * rnd(1.5, 4), vz: Math.sin(a) * rnd(1.5, 4) } }
+      const blobs = Array.from({ length: 16 }, () => { const o = mk(); const m = ball(1, '#ffd84d', rnd(-21, 21), 1, rnd(-21, 21), { emissive: '#ffb300', emissiveIntensity: 0.35 }); return { m, ...o } })
+      const place = (q: typeof blobs[number]) => { Object.assign(q, mk()); do { q.m.position.set(rnd(-21, 21), 1, rnd(-21, 21)) } while (near(q.m.position, 9)) }
+      spawn = new THREE.Vector3(0, 1, 0)
+      update = (dt) => {
+        me.scale.setScalar(0.8 * sz)
+        camBack = 13 + sz * 3.5; camHigh = 8 + sz * 2.5
+        for (const q of blobs) {
+          const r = 0.5 + q.b * 0.5, eat = q.b <= sz
+          q.m.scale.setScalar(r); q.m.position.y = r
+          const mt = q.m.material as THREE.MeshStandardMaterial
+          mt.color.set(eat ? '#ffd84d' : '#f43f5e'); mt.emissive.set(eat ? '#ffb300' : '#b91c1c')
+          q.m.position.x += q.vx * dt; q.m.position.z += q.vz * dt
+          if (Math.abs(q.m.position.x) > 21) q.vx = -Math.sign(q.m.position.x) * Math.abs(q.vx)
+          if (Math.abs(q.m.position.z) > 21) q.vz = -Math.sign(q.m.position.z) * Math.abs(q.vz)
+          if (!near(q.m.position, r + 0.9 * sz) || pos.y > r * 2 + 1) continue
+          if (eat) { score++; sz = Math.min(4, sz + 0.12); play('click'); place(q) }
+          else if (stun <= 0) { stun = 1; sz = Math.max(1, sz - 0.35); const d = Math.hypot(pos.x - q.m.position.x, pos.z - q.m.position.z) || 1; imp.x = ((pos.x - q.m.position.x) / d) * 16; imp.z = ((pos.z - q.m.position.z) / d) * 16; play('no') }
+        }
+        if (time >= 40) finish(score)
+      }
+      hudText = () => ({ a: `⏱ ${left(40)}초`, b: `⭐ ${score}개 · 노란 구슬은 먹고, 빨간 구슬은 피해요` })
+    }
+
+    if (type === 'pair') {
+      // 점프해서 내려앉은 칸의 그림이 열린다. 같은 그림 두 칸을 찾는다
+      const ICON = ['🍎', '🍌', '🍇', '🍓', '🍊', '🍉']
+      const order = [...ICON, ...ICON].sort(() => Math.random() - 0.5)
+      const C = 5.4
+      const cards = order.map((ic, k) => {
+        const p = addPlat((k % 4 - 1.5) * C, 0, (Math.floor(k / 4) - 1) * C, 5, 5, '#5b6bd6', { idx: k })
+        const l = label(ic, { bg: 'rgba(255,255,255,.96)', h: 2.6, size: 80 })
+        l.position.set(p.x, 2.2, p.z); l.visible = false; scene.add(l)
+        return { p, l, ic, open: false, done: false }
+      })
+      let first = -1, lock = 0, hide: number[] = [], tries = 0, found = 0
+      spawn = new THREE.Vector3(-C / 2, 1, 0)
+      landed = (p) => {
+        if (time < 0.8 || lock > 0 || p.idx === undefined) return
+        const c = cards[p.idx]
+        if (c.open || c.done) return
+        c.open = true; c.l.visible = true; tint(c.p.m, '#ffe066'); play('click')
+        if (first < 0) { first = p.idx; return }
+        tries++
+        const a = cards[first]; first = -1
+        if (a.ic === c.ic) { a.done = c.done = true; found++; tint(a.p.m, '#4ade80'); tint(c.p.m, '#4ade80'); play('ok'); if (found === 6) finish(tries) }
+        else { lock = 0.9; hide = [a.p.idx!, c.p.idx!]; play('no') }
+      }
+      update = (dt) => { if (lock > 0) { lock -= dt; if (lock <= 0) for (const k of hide) { const c = cards[k]; c.open = false; c.l.visible = false; tint(c.p.m, '#5b6bd6') } } }
+      hudText = () => ({ a: `🃏 ${found} / 6쌍`, b: `${tries}번 뒤집음 · 칸 위에서 점프하면 그림이 열려요` })
+    }
+
+    if (type === 'fish') {
+      // 찌가 물에 쑥 들어가는 순간 버튼을 누른다. 5번의 평균 반응 시간이 점수
+      addPlat(0, 0, 0, 9, 9, '#c9a26b')
+      const water = box(120, 0.4, 120, '#3aa7e8', 0, -1.6, -20, { transparent: true, opacity: 0.85, roughness: 0.2 }); water.receiveShadow = true
+      const BX = 4.5, BZ = -7.5
+      const bob = ball(0.8, '#f43f5e', BX, -1.1, BZ), top = ball(0.5, '#ffffff', BX, -0.5, BZ)
+      const ring = mesh(new THREE.RingGeometry(0.8, 1.1, 28), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, side: THREE.DoubleSide }), BX, -1.35, BZ, false); ring.rotation.x = -Math.PI / 2; scene.add(ring)
+      const fish = ball(0.9, '#ff9f43', BX, -5, BZ); fish.scale.set(1, 0.6, 1.6)
+      const rod = box(0.12, 0.12, 6, '#7a4a21', 0, 3, -3)
+      canJump = false; spawn = new THREE.Vector3(-1.5, 1, 2); camBack = 13; camHigh = 9
+      let round = 0, wait = rnd(1.6, 3.6), dipAt = -1, msg = '찌를 잘 봐요…', flyT = -1
+      const times: number[] = []
+      const nextRound = (ms: number, text: string) => { times.push(ms); msg = text; round++; dipAt = -1; wait = rnd(1.8, 4.2); if (round >= 5) finish(Math.round(times.reduce((a, b) => a + b, 0) / 5)) }
+      action = () => {
+        if (time < 0.6) return
+        if (dipAt < 0) { msg = '너무 빨랐어요! 다시 기다려요'; wait = rnd(1.6, 3.6); play('no'); return }
+        const ms = Math.round((time - dipAt) * 1000)
+        play('ok'); flyT = 0; nextRound(ms, `${ms}ms!`)
+      }
+      update = (dt) => {
+        pos.x = Math.max(-3.5, Math.min(3.5, pos.x)); pos.z = Math.max(-3.5, Math.min(3.5, pos.z))
+        { const dx = BX - pos.x, dz = BZ - pos.z, d = Math.hypot(dx, dz) || 1; face = Math.atan2(dx, dz); rod.position.set(pos.x + (dx / d) * 3.2, 3.6, pos.z + (dz / d) * 3.2); rod.lookAt(BX, 7.5, BZ) }
+        if (dipAt < 0) { wait -= dt; if (wait <= 0) { dipAt = time; play('click') } }
+        else if (time - dipAt > 2) nextRound(2000, '놓쳤어요!')
+        const down = dipAt >= 0
+        bob.position.y = down ? -2.3 : -1.1 + Math.sin(time * 2.2) * 0.07; top.position.y = bob.position.y + 0.6
+        const rm = ring.material as THREE.MeshBasicMaterial
+        if (down) { const k = Math.min(1, (time - dipAt) * 2.5); ring.scale.setScalar(1 + k * 3); rm.opacity = 0.9 * (1 - k) } else rm.opacity = 0
+        if (flyT >= 0) { flyT += dt; { const k = Math.min(1, flyT); fish.position.set(BX + (pos.x - BX) * k, -1 + Math.sin(k * Math.PI) * 6 + k * 3, BZ + (pos.z - BZ) * k) }; fish.rotation.x += dt * 9; if (flyT > 1.1) { flyT = -1; fish.position.y = -5 } }
+      }
+      hudText = () => ({ a: `🎣 ${Math.min(round + 1, 5)} / 5번째`, b: `${msg} · 찌가 쑥 들어가면 바로 버튼(스페이스)!` })
+    }
+
+    if (type === 'count') {
+      // 흩어진 숫자 발판을 1부터 순서대로 밟는다. 굴러다니는 공은 피한다
+      addPlat(0, 0, 0, 44, 44, '#e9e2ff')
+      const N = 12, spots: { x: number; z: number }[] = []
+      while (spots.length < N) { const q = { x: rnd(-19, 19), z: rnd(-19, 19) }; if (spots.every((o) => Math.hypot(o.x - q.x, o.z - q.z) > 7) && Math.hypot(q.x, q.z - 14) > 5) spots.push(q) }
+      const pads = spots.map((q, i) => {
+        const m = mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.3, 28), std('#7c9cff'), q.x, 0.15, q.z); scene.add(m)
+        const l = label(String(i + 1), { bg: 'rgba(31,42,92,.92)', fg: '#ffffff', h: 2.2, size: 80 }); l.position.set(q.x, 3.2, q.z); scene.add(l)
+        return { m, l, ...q }
+      })
+      let next = 0
+      const roll = rollers(4, 11, 20.5, () => {})
+      spawn = new THREE.Vector3(0, 1, 14)
+      update = (dt) => {
+        roll(dt)
+        const p = pads[next]
+        if (p) { p.m.position.y = 0.15 + Math.abs(Math.sin(time * 5)) * 0.12; if (near(p, 2.3) && pos.y < 1.5) { tint(p.m, '#4ade80'); p.m.position.y = 0.15; p.l.visible = false; next++; play(next === N ? 'ok' : 'click'); if (next === N) finish(Math.round(time * 10) / 10) } }
+      }
+      hudText = () => ({ a: `⏱ ${time.toFixed(1)}초`, b: `🔢 다음 숫자 ${Math.min(next + 1, N)} / ${N} · 순서대로 밟아요` })
+    }
+
+    if (type === 'stack') {
+      // 떨어지는 아이스크림을 머리 위에 받아 쌓는다. 높아질수록 정확히 받아야 한다
+      addPlat(0, 0, 0, 26, 26, '#ffe9c7', { round: true })
+      const COL = ['#ffb3c7', '#fff1b8', '#b8f0d0', '#c9b8ff', '#ffd0a0']
+      const tower = new THREE.Group(); scene.add(tower)
+      const cone = mesh(new THREE.ConeGeometry(0.75, 1.3, 16), std('#d9a05b'), 0, 0, 0, false); cone.rotation.x = Math.PI; tower.add(cone)
+      const scoops: THREE.Mesh[] = []
+      const drops = Array.from({ length: 6 }, () => ({ m: ball(0.85, '#ffffff', 0, -30, 0), sh: mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#1f2a5c', transparent: true, opacity: 0.3 }), 0, 0.05, 0, false), on: false, rock: false, v: 7 }))
+      for (const d of drops) { d.sh.rotation.x = -Math.PI / 2; d.sh.visible = false; scene.add(d.sh) }
+      let next = 1, miss = 0, bestN = 0
+      spawn = new THREE.Vector3(0, 1, 4); camBack = 17; camHigh = 12
+      update = (dt) => {
+        const n = scoops.length, topY = pos.y + 5.6 + n * 0.95
+        tower.position.set(pos.x, pos.y + 5.0, pos.z)
+        scoops.forEach((m, i) => m.position.set(Math.sin(time * 2 + i * 0.6) * 0.05 * i, 0.9 + i * 0.95, 0))
+        next -= dt
+        if (next <= 0) {
+          next = Math.max(0.7, 1.5 - time * 0.014)
+          const d = drops.find((q) => !q.on)
+          if (d) { const a = rnd(0, 6.28), r = rnd(0, 10.5); d.on = true; d.rock = Math.random() < 0.22; d.v = 7 + Math.min(5, time * 0.07); tint(d.m, d.rock ? '#6b7280' : pick(COL)); d.m.position.set(Math.cos(a) * r, 26, Math.sin(a) * r); d.sh.visible = true; d.sh.position.set(d.m.position.x, 0.05, d.m.position.z) }
+        }
+        for (const d of drops) {
+          if (!d.on) continue
+          d.m.position.y -= d.v * dt
+          d.sh.scale.setScalar(0.5 + Math.max(0, 1 - d.m.position.y / 26) * 0.8)
+          const tol = Math.max(0.9, 1.7 - n * 0.06)
+          if (d.m.position.y <= topY && d.m.position.y > topY - 1.6 && Math.hypot(d.m.position.x - pos.x, d.m.position.z - pos.z) < tol) {
+            d.on = false; d.sh.visible = false; d.m.position.y = -30
+            if (d.rock) { for (let i = 0; i < 2; i++) { const m = scoops.pop(); if (m) tower.remove(m) } stun = 0.7; play('no') }
+            else { const m = mesh(new THREE.SphereGeometry(0.85, 18, 14), std((d.m.material as THREE.MeshStandardMaterial).color.getStyle()), 0, 0, 0, false); tower.add(m); scoops.push(m); bestN = Math.max(bestN, scoops.length); play('click') }
+          } else if (d.m.position.y < 0.6) { d.on = false; d.sh.visible = false; d.m.position.y = -30; if (!d.rock) { miss++; play('no') } }
+        }
+        score = bestN
+        if (miss >= 5 || time >= 60) finish(bestN)
+      }
+      hudText = () => ({ a: `🍦 ${scoops.length}단 (최고 ${bestN}단)`, b: `놓침 ${miss} / 5 · 그림자 아래로 가서 받아요. 회색 돌은 피해요` })
+    }
+
+    if (type === 'simon') {
+      // 불이 켜진 순서를 기억했다가, 같은 순서로 발판 위에서 점프한다
+      const DIM = ['#7a2f3a', '#2f4a8a', '#2f7a4a', '#8a7a2f'], LIT = ['#ff5a73', '#5a8cff', '#4ade80', '#ffe14d']
+      addPlat(0, 0, 0, 6, 6, '#e8eaf6')
+      const pads = [[0, -7], [7, 0], [0, 7], [-7, 0]].map(([x, z], k) => addPlat(x, 0, z, 7, 7, DIM[k], { idx: k }))
+      const seq: number[] = [Math.floor(Math.random() * 4), Math.floor(Math.random() * 4)]
+      let phase = 'show' as 'show' | 'input', showT = -1, at = 0, flash = -1, flashT = 0, stage = 0
+      const lit = (k: number, t = 0.35) => { flash = k; flashT = t; tint(pads[k].m, LIT[k]) }
+      spawn = new THREE.Vector3(0, 1, 0); camBack = 19; camHigh = 15
+      landed = (p) => {
+        if (phase !== 'input' || p.idx === undefined) return
+        lit(p.idx)
+        if (p.idx !== seq[at]) { play('no'); finish(stage); return }
+        play('click'); at++
+        if (at === seq.length) { stage++; play('ok'); seq.push(Math.floor(Math.random() * 4)); phase = 'show'; showT = -1.2; at = 0 }
+      }
+      update = (dt) => {
+        if (flashT > 0) { flashT -= dt; if (flashT <= 0 && flash >= 0) { tint(pads[flash].m, DIM[flash]); flash = -1 } }
+        if (phase !== 'show') return
+        showT += dt
+        const step = Math.max(0.42, 0.75 - stage * 0.03), i = Math.floor(showT / step)
+        if (showT >= 0 && i < seq.length && i === at) { lit(seq[i], step * 0.65); play('click'); at++ }
+        if (showT >= step * seq.length + 0.2) { phase = 'input'; at = 0 }
+      }
+      hudText = () => ({ a: `🎹 ${stage}단계 성공`, b: phase === 'show' ? '👀 불이 켜지는 순서를 잘 봐요' : `👟 같은 순서로 발판 위에서 점프! (${at} / ${seq.length})` })
     }
     pos.copy(spawn)
 
