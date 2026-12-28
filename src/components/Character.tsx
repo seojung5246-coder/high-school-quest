@@ -3,9 +3,9 @@ import type { CharId } from '../types'
 /** 캐릭터 그림 파일 주소 (public/chars) */
 export const charSrc = (id: CharId | 'group') => `${import.meta.env.BASE_URL}chars/${id}.webp`
 
-export const CHAR_IDS: CharId[] = ['boy', 'boy2', 'girl', 'girl2', 'girl3', 'robot']
-export const CHAR_NAMES: Record<CharId, string> = { boy: '든든한 하루', boy2: '꼼꼼한 도윤', girl: '씩씩한 나래', girl2: '다정한 소미', girl3: '똑똑한 채아', robot: '가이드 큐비' }
-export const CHAR_KIND: Record<CharId, string> = { boy: '남학생', boy2: '남학생', girl: '여학생', girl2: '여학생', girl3: '여학생', robot: '로봇 가이드' }
+export const CHAR_IDS: CharId[] = ['boy', 'boy2', 'boy3', 'boy4', 'girl', 'girl2', 'girl3', 'girl4', 'girl5', 'girl6', 'girl7', 'robot']
+export const CHAR_NAMES: Record<CharId, string> = { boy: '든든한 하루', boy2: '꼼꼼한 도윤', girl: '씩씩한 나래', girl2: '다정한 소미', girl3: '똑똑한 채아', boy3: '느긋한 이든', boy4: '용감한 태오', girl4: '당찬 서우', girl5: '명랑한 보리', girl6: '활발한 다온', girl7: '차분한 리아', robot: '가이드 큐비' }
+export const CHAR_KIND: Record<CharId, string> = { boy: '남학생', boy2: '남학생', girl: '여학생', girl2: '여학생', girl3: '여학생', boy3: '남학생', boy4: '남학생', girl4: '여학생', girl5: '여학생', girl6: '여학생', girl7: '여학생', robot: '로봇 가이드' }
 
 /** 클레이 캐릭터 그림. level이 오르면 장식이 하나씩 늘어난다(캐릭터 성장). */
 export function Character({ id, size = 120, level = 1, className = '' }: { id: CharId; size?: number; level?: number; className?: string }) {

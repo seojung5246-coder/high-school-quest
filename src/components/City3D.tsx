@@ -121,7 +121,7 @@ export function person(body: string, robot = false) {
   return g
 }
 
-const FIG_IDS: CharId[] = ['boy', 'boy2', 'girl', 'girl2', 'girl3', 'robot']
+const FIG_IDS: CharId[] = ['boy', 'boy2', 'girl', 'girl2', 'girl3', 'boy3', 'girl4', 'girl5', 'boy4', 'girl6', 'girl7', 'robot']
 
 /** 클레이 그림을 본뜬 입체 캐릭터. 앞쪽은 +z. */
 // 입체 모델 파일(GLB)이 준비된 캐릭터. 없는 캐릭터는 도형 모형을 그대로 쓴다.
@@ -189,7 +189,7 @@ export function figure(char: CharId) {
 
 function figurePrim(char: CharId) {
   const g = new THREE.Group()
-  const C = { skin: '#ffdfc8', navy: '#2c3768', cream: '#efe6d4', mint: '#8fcaa6', shoe: '#4b4747', white: '#fbfaf6', hair: char === 'girl2' ? '#5b4236' : '#3a3332', dark: '#262a38' }
+  const C = { skin: '#ffdfc8', navy: '#2c3768', cream: '#efe6d4', mint: '#8fcaa6', shoe: '#4b4747', white: '#fbfaf6', hair: ['girl2', 'girl4', 'girl5', 'girl6', 'boy3', 'boy4'].includes(char) ? '#5b4236' : '#3a3332', dark: '#262a38' }
   const M: Record<string, THREE.MeshStandardMaterial> = {}
   const mat = (k: keyof typeof C) => (M[k] ??= std(C[k], k === 'skin' ? { roughness: 0.9, emissive: '#ffb89a', emissiveIntensity: 0.22 } : { roughness: 0.95 }))
   const sph = (r: number, k: keyof typeof C, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, shadow = false) => { const m = mesh(new THREE.SphereGeometry(r, 22, 16), mat(k), x, y, z, shadow); m.scale.set(sx, sy, sz); P.add(m); return m }
@@ -215,8 +215,8 @@ function figurePrim(char: CharId) {
     return g
   }
 
-  const girl = char.startsWith('girl')
-  const vest = char === 'boy' || char === 'girl3'   // 조끼(흰 소매) / 재킷(남색 소매)
+  const girl = ['girl', 'girl2', 'girl3', 'girl5', 'girl6'].includes(char)   // 치마
+  const vest = ['boy', 'boy3', 'girl3', 'girl5', 'girl7'].includes(char)   // 조끼(흰 소매) / 재킷(남색 소매)
   const extra = (k: string, color: string) => (M[k] ??= std(color, { roughness: 0.95 }))
   // 다리와 신발 (가늘고 길게)
   for (const x of [-0.2, 0.2]) joint(x, 1.55, 'legs', () => {
@@ -230,16 +230,15 @@ function figurePrim(char: CharId) {
   sph(0.4, 'navy', 0, 2.76, 0, 1.3, 0.42, 1)                      // 둥근 어깨
   cyl(0.15, 0.15, 0.2, 'skin', 0, 2.94, 0)
   const shirt = box(0.3, 0.42, 0.06, 'white', 0, 2.62, 0.37); shirt.rotation.x = -0.08
-  if (char === 'girl2' || char === 'girl3') { for (const sx of [-1, 1]) { const w = mesh(new THREE.ConeGeometry(0.15, 0.26, 10), mat('navy'), sx * 0.14, 2.62, 0.43, false); w.rotation.z = sx * Math.PI / 2; g.add(w) } sph(0.07, 'navy', 0, 2.62, 0.44) }
+  if (['girl2', 'girl3', 'girl5', 'girl6'].includes(char)) { for (const sx of [-1, 1]) { const w = mesh(new THREE.ConeGeometry(0.15, 0.26, 10), mat('navy'), sx * 0.14, 2.62, 0.43, false); w.rotation.z = sx * Math.PI / 2; g.add(w) } sph(0.07, 'navy', 0, 2.62, 0.44) }
   else box(0.11, 0.42, 0.05, 'navy', 0, 2.56, 0.42)
   if (!vest) { for (const y of [2.0, 2.2]) sph(0.05, 'cream', 0.1, y, 0.47); const hem = mesh(new THREE.TorusGeometry(0.465, 0.035, 8, 24), mat('cream'), 0, 1.68, 0, false); hem.rotation.x = Math.PI / 2; g.add(hem) }
   else { const hem = mesh(new THREE.TorusGeometry(0.46, 0.05, 8, 24), mat('cream'), 0, 1.72, 0, false); hem.rotation.x = Math.PI / 2; g.add(hem) }
   // 팔과 손
-  const arm = (sx: number, rot: number, swing = true, hold?: () => void) => {
-    const j = joint(sx * 0.5, 2.74, swing ? 'arms' : null, () => {
+  const arm = (sx: number, rot: number) => {
+    const j = joint(sx * 0.5, 2.74, 'arms', () => {
       P.add(mesh(new THREE.CapsuleGeometry(0.14, 0.68, 4, 10), mat(vest ? 'cream' : 'navy'), 0, -0.48, 0, false))
       sph(0.16, 'skin', 0, -0.98, 0)
-      hold?.()
     })
     j.rotation.z = sx * rot
     return j
@@ -255,6 +254,7 @@ function figurePrim(char: CharId) {
   const cap = mesh(new THREE.SphereGeometry(1.06, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mat('hair'), 0, HY + 0.02, -0.1, false)
   cap.scale.set(1, 0.97, 0.97); cap.rotation.x = -0.32; g.add(cap)
   const bangs = (list: number[][]) => { for (const [x, y, z, r] of list) sph(r, 'hair', x, HY + y - 0.03, z, 1.35, 0.62, 0.7) }
+  const b3 = [[-0.5, 0.66, 0.5, 0.38], [0, 0.72, 0.58, 0.4], [0.5, 0.66, 0.5, 0.38]]
   if (char === 'boy2') {
     for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; sph(0.36, 'hair', Math.cos(a) * 0.72, HY + 0.7 + (i % 2) * 0.12, Math.sin(a) * 0.66 - 0.05) }
     sph(0.5, 'hair', 0, HY + 1.0, 0); sph(0.34, 'hair', -0.35, HY + 0.95, 0.35); sph(0.34, 'hair', 0.35, HY + 0.95, 0.3)
@@ -262,28 +262,33 @@ function figurePrim(char: CharId) {
     box(0.2, 0.04, 0.04, 'dark', 0, HY, 0.98)
     box(0.78, 0.95, 0.4, 'mint', 0, 2.2, -0.6)                     // 가방
     for (const x of [-0.27, 0.27]) box(0.09, 0.95, 0.05, 'mint', x, 2.35, 0.44)
-    arm(-1, 0.16); arm(1, 0.16)
-  } else if (char === 'boy') {
+  } else if (char === 'boy' || char === 'boy3' || char === 'girl4') {
     bangs([[-0.5, 0.68, 0.5, 0.42], [0.05, 0.76, 0.58, 0.46], [0.55, 0.66, 0.46, 0.4]])
-    arm(-1, 0.16); arm(1, 0.3, false, () => { const t = box(0.08, 0.8, 0.62, 'navy', -0.17, -0.62, 0.12); t.material = extra('pad', '#5a5d80') })   // 옆구리에 낀 태블릿
-  } else if (char === 'girl') {
+    if (char === 'girl4') { const c = box(0.34, 0.08, 0.08, 'mint', 0.7, HY + 0.6, 0.6); c.rotation.z = -0.5 }   // 머리핀
+  } else if (char === 'boy4') {
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; sph(0.26, 'hair', Math.cos(a) * 0.6, HY + 0.85, Math.sin(a) * 0.55, 1, 1.3, 1) }   // 삐죽 머리
+    sph(0.3, 'hair', 0, HY + 1.0, 0, 1, 1.3, 1)
+  } else if (char === 'girl' || char === 'girl7') {
     sph(1.05, 'hair', 0, HY - 0.75, -0.45, 1.0, 1.5, 0.55)
     for (const sx of [-1, 1]) sph(0.34, 'hair', sx * 0.9, HY - 0.55, -0.05, 0.75, 2.2, 0.9)
     bangs([[-0.45, 0.7, 0.5, 0.44], [0.4, 0.72, 0.52, 0.42]])
-    arm(-1, 0.16); arm(1, 0.16)
   } else if (char === 'girl2') {
     sph(1.1, 'hair', 0, HY - 0.25, -0.3, 1.02, 1.0, 0.8)
     for (const sx of [-1, 1]) sph(0.4, 'hair', sx * 0.92, HY - 0.35, 0.1, 0.7, 1.5, 0.95)
-    bangs([[-0.5, 0.66, 0.5, 0.38], [0, 0.72, 0.58, 0.4], [0.5, 0.66, 0.5, 0.38]])
+    bangs(b3)
     for (const y of [0.62, 0.76]) { const c = box(0.36, 0.08, 0.08, 'mint', -0.7, HY + y, 0.6); c.rotation.z = 0.35 }   // 머리핀
-    arm(-1, 0.16); arm(1, 0.16)
+  } else if (char === 'girl5') {
+    bangs(b3)
+    for (const sx of [-1, 1]) { for (let k = 0; k < 4; k++) sph(0.2, 'hair', sx * 1.0, HY - 0.55 - k * 0.3, 0.05); sph(0.1, 'mint', sx * 1.0, HY - 1.5, 0.05) }   // 양 갈래 땋은 머리
+  } else if (char === 'girl6') {
+    bangs([[-0.45, 0.7, 0.5, 0.44], [0.4, 0.72, 0.52, 0.42]])
+    sph(0.4, 'hair', 0.75, HY + 0.75, -0.5); sph(0.3, 'hair', 0.95, HY + 0.1, -0.6, 0.8, 2.2, 0.8)   // 포니테일
   } else {
     sph(0.5, 'hair', 0, HY + 1.2, -0.2)                             // 똥머리
-    bangs([[-0.5, 0.66, 0.5, 0.38], [0, 0.72, 0.58, 0.4], [0.5, 0.66, 0.5, 0.38]])
+    bangs(b3)
     for (const sx of [-1, 1]) sph(0.08, 'hair', sx * 0.93, HY - 0.2, 0.3, 0.8, 2.2, 0.8)
-    const t = box(0.78, 0.5, 0.07, 'mint', 0, 2.12, 0.72); t.rotation.x = -0.5   // 두 손으로 든 태블릿
-    for (const sx of [-1, 1]) arm(sx, 0.05, false).rotation.x = -0.75
   }
+  arm(-1, 0.16); arm(1, 0.16)
   return g
 }
 
@@ -419,7 +424,7 @@ export default function City3D(props: City3DProps) {
       [[80, 236], [1120, 236]], [[1120, 276], [80, 276]], [[400, 230], [400, 560]], [[800, 560], [800, 230]],
       [[80, 556], [1120, 556]], [[90, 830], [1110, 830]], [[1110, 860], [90, 860]], [[300, 820], [300, 1270]], [[900, 1270], [900, 820]], [[100, 1245], [1100, 1245]],
     ] as [number, number][][]).map((path, i) => {
-      const g = figure(FIG_IDS[i % 5])
+      const g = figure(FIG_IDS[i % 11])
       g.scale.setScalar(0.85)
       scene.add(g)
       const [a, b] = path
@@ -650,7 +655,7 @@ export default function City3D(props: City3DProps) {
     for (const b of p.buildings) { const g = building(b); d.fade.push(g); d.group.add(g) }
 
     p.npcs.forEach((n, i) => {
-      const g = figure(FIG_IDS[(i + 2) % 5])
+      const g = figure(FIG_IDS[(i + 2) % 11])
       g.position.set(n.x * S, 0, n.y * S)
       const name = label(`${n.face} ${n.name}`, { h: 1.5 })
       name.position.set(0, 6, 0)

@@ -1,4 +1,4 @@
-export type CharId = 'boy' | 'boy2' | 'girl' | 'girl2' | 'girl3' | 'robot'
+export type CharId = 'boy' | 'boy2' | 'boy3' | 'boy4' | 'girl' | 'girl2' | 'girl3' | 'girl4' | 'girl5' | 'girl6' | 'girl7' | 'robot'
 export type MissionId = 'm1' | 'm2' | 'm3' | 'm4' | 'm5' | 'm6'
 export type CareerType = 'human' | 'social' | 'biz' | 'science' | 'eng' | 'med' | 'art' | 'edu'
 export type CourseType = '공통' | '일반선택' | '진로선택' | '융합선택' | '전문공통' | '전공일반' | '전공실무'
