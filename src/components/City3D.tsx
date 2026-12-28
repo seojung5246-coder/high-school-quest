@@ -132,14 +132,99 @@ const others = (mine: CharId) => { const l = FIG_IDS.filter((c) => c !== mine &&
 // 입체 모델 파일(GLB)이 준비된 캐릭터. 없는 캐릭터는 도형 모형을 그대로 쓴다.
 const MODELS: Partial<Record<CharId, string>> = Object.fromEntries(FIG_IDS.map((c) => [c, `models/${c}.glb`]))
 const FIG_H = 5 // 캐릭터 키(장면 단위)
-const gltfCache = new Map<string, Promise<GLTF>>()
-function loadModel(url: string) {
-  let pr = gltfCache.get(url)
+type Tpl = { root: THREE.Object3D; rigged: boolean; clips: THREE.AnimationClip[] }
+const tplCache = new Map<string, Promise<Tpl>>()
+const sstep = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+
+/** 그림처럼 밝은 점토 느낌: 금속성 제거, 그늘진 면도 원래 색이 보이게 */
+function clay(mt: THREE.MeshStandardMaterial) {
+  if (mt.userData.clay) return
+  mt.userData.clay = true
+  mt.metalness = 0; mt.metalnessMap = null
+  mt.roughness = 0.9; mt.roughnessMap = null
+  mt.emissive = new THREE.Color('#ffffff'); mt.emissiveMap = mt.map; mt.emissiveIntensity = 0.38
+  if (mt.map) { mt.map.generateMipmaps = false; mt.map.minFilter = THREE.LinearFilter; mt.map.needsUpdate = true }
+  mt.normalMap = null
+  mt.needsUpdate = true
+}
+
+// 팔다리 위치(키에 대한 비율). 양팔을 살짝 벌리고 선 자세의 캐릭터 그림 기준
+const RIG = { hip: 0.345, legX: 0.045, shX: 0.085, shY: 0.6, handX: 0.215, handY: 0.385, armR: 0.052 }
+
+/**
+ * 뼈대가 없는 모델에 팔다리 뼈대를 만들어 붙인다.
+ * 키를 FIG_H로 맞추고 발을 바닥에, 몸 중심을 원점에 놓은 뒤, 꼭짓점 위치를 보고 다리·팔에 속하는 정도를 정한다.
+ */
+function rigModel(scene: THREE.Object3D): THREE.Object3D {
+  scene.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(scene)
+  const k = FIG_H / (box.max.y - box.min.y)
+  const fit = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2))
+  const H = FIG_H
+  const root = new THREE.Group()
+  const mk = (n: string, x: number, y: number) => { const b = new THREE.Bone(); b.name = n; b.position.set(x * H, y * H, 0); return b }
+  const bones = [mk('body', 0, 0), mk('legA', RIG.legX, RIG.hip), mk('legB', -RIG.legX, RIG.hip), mk('armA', RIG.shX, RIG.shY), mk('armB', -RIG.shX, RIG.shY)]
+  for (let i = 1; i < 5; i++) bones[0].add(bones[i])
+  root.add(bones[0])
+  root.updateMatrixWorld(true)
+  const skel = new THREE.Skeleton(bones)
+  const meshes: THREE.Mesh[] = []
+  scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh) })
+  const v = new THREE.Vector3()
+  for (const m of meshes) {
+    const geo = m.geometry, pos = geo.getAttribute('position'), n = pos.count
+    const P = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).applyMatrix4(fit); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+    const nor = geo.getAttribute('normal')
+    if (nor) { const N = new Float32Array(n * 3); for (let i = 0; i < n; i++) { v.fromBufferAttribute(nor, i).transformDirection(m.matrixWorld); N[i * 3] = v.x; N[i * 3 + 1] = v.y; N[i * 3 + 2] = v.z } geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)) }
+    // 몸의 앞뒤 중심은 다리 위치로 잡는다 (가방·긴 머리 때문에 전체 중심은 뒤로 밀릴 수 있다)
+    let zs = 0, zc = 0
+    for (let i = 0; i < n; i++) if (P[i * 3 + 1] < 0.28 * H) { zs += P[i * 3 + 2]; zc++ }
+    const z0 = zc ? zs / zc : 0
+    const SI = new Uint16Array(n * 4), SW = new Float32Array(n * 4)
+    const ax = RIG.handX - RIG.shX, ay = RIG.handY - RIG.shY, al = ax * ax + ay * ay
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 3] / H, y = P[i * 3 + 1] / H, z = (P[i * 3 + 2] - z0) / H
+      // 팔: 어깨에서 손으로 이은 선 가까이에 있는 꼭짓점
+      let wa = 0
+      const px = Math.abs(x) - RIG.shX, py = y - RIG.shY
+      const t = (px * ax + py * ay) / al
+      if (t > 0 && t < 1.35 && Math.abs(z) < 0.085) {
+        const tc = Math.min(t, 1.25), d = Math.hypot(px - ax * tc, py - ay * tc)
+        wa = sstep(0.02, 0.3, t) * (1 - sstep(RIG.armR * 0.8, RIG.armR, d))
+      }
+      // 다리: 엉덩이 아래. 가운데(치마·가랑이)는 양쪽 다리를 섞어 부드럽게
+      const wl = (1 - sstep(RIG.hip - 0.035, RIG.hip + 0.045, y)) * (1 - wa)
+      const sa = sstep(-0.022, 0.022, x)
+      SI.set([0, 1, 2, x >= 0 ? 3 : 4], i * 4)
+      SW.set([1 - wl - wa, wl * sa, wl * (1 - sa), wa], i * 4)
+    }
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4))
+    geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
+    geo.computeBoundingBox(); geo.computeBoundingSphere()
+    const sm = new THREE.SkinnedMesh(geo, m.material)
+    sm.castShadow = true
+    sm.frustumCulled = false
+    sm.bind(skel, new THREE.Matrix4())
+    root.add(sm)
+  }
+  return root
+}
+
+function loadModel(url: string, rig: boolean) {
+  let pr = tplCache.get(url)
   if (!pr) {
     const ld = new GLTFLoader()
     ld.setMeshoptDecoder(MeshoptDecoder)
-    pr = ld.loadAsync(import.meta.env.BASE_URL + url)
-    gltfCache.set(url, pr)
+    pr = ld.loadAsync(import.meta.env.BASE_URL + url).then((gltf: GLTF) => {
+      gltf.scene.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) { me.castShadow = true; clay(me.material as THREE.MeshStandardMaterial) } })
+      let hasSkin = false
+      gltf.scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) hasSkin = true })
+      if (rig && !hasSkin) return { root: rigModel(gltf.scene), rigged: true, clips: [] }
+      return { root: gltf.scene, rigged: false, clips: gltf.animations }
+    })
+    tplCache.set(url, pr)
   }
   return pr
 }
@@ -148,42 +233,26 @@ export function figure(char: CharId) {
   const g = figurePrim(char)
   const url = MODELS[char]
   if (url) {
-    loadModel(url).then((gltf) => {
-      const m = cloneSkinned(gltf.scene)
-      const box = new THREE.Box3().setFromObject(m)
-      const k = FIG_H / (box.max.y - box.min.y)
-      m.scale.setScalar(k)
-      m.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k)
-      m.traverse((o) => {
-        const me = o as THREE.Mesh
-        if (!me.isMesh) return
-        me.castShadow = true
-        // 그림처럼 밝은 점토 느낌: 금속성 제거, 그늘진 면도 원래 색이 보이게
-        const mt = me.material as THREE.MeshStandardMaterial
-        if (!mt.userData.clay) {
-          mt.userData.clay = true
-          mt.metalness = 0
-          mt.metalnessMap = null
-          mt.roughness = 0.9
-          mt.roughnessMap = null
-          mt.emissive = new THREE.Color('#ffffff')
-          mt.emissiveMap = mt.map
-          mt.emissiveIntensity = 0.38
-          if (mt.map) { mt.map.generateMipmaps = false; mt.map.minFilter = THREE.LinearFilter; mt.map.needsUpdate = true }
-          mt.normalMap = null
-          mt.needsUpdate = true
-        }
-      })
+    loadModel(url, char !== 'robot').then((tpl) => {
+      const m = cloneSkinned(tpl.root)
+      if (!tpl.rigged) {
+        const box = new THREE.Box3().setFromObject(m)
+        const k = FIG_H / (box.max.y - box.min.y)
+        m.scale.setScalar(k)
+        m.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k)
+      }
       const holder = new THREE.Group()
       holder.add(m)
       g.clear()
       g.add(holder)
       g.userData.limbs = undefined
       g.userData.model = holder
-      if (gltf.animations.length) {
+      if (tpl.rigged) {
+        const b = (n: string) => m.getObjectByName(n) as THREE.Bone
+        g.userData.bones = { legs: [b('legA'), b('legB')], arms: [b('armA'), b('armB')] }
+      } else if (tpl.clips.length) {
         const mixer = new THREE.AnimationMixer(m)
-        const act = mixer.clipAction(gltf.animations[0])
-        act.play()
+        mixer.clipAction(tpl.clips[0]).play()
         g.userData.mixer = mixer
         g.userData.mixT = performance.now()
       }
@@ -308,10 +377,17 @@ export function walk(g: THREE.Object3D, phase: number, on: boolean) {
       const now = performance.now()
       mixer.update(Math.min(0.05, (now - g.userData.mixT) / 1000) * k)
       g.userData.mixT = now
+    } else if (g.userData.bones) {
+      // 게임에서 만든 뼈대: 다리와 팔을 앞뒤로 번갈아 흔든다
+      const B = g.userData.bones as { legs: THREE.Bone[]; arms: THREE.Bone[] }
+      const a = Math.sin(phase) * 0.55 * k
+      B.legs.forEach((j, i) => { j.rotation.x = i ? -a : a })
+      B.arms.forEach((j, i) => { j.rotation.x = (i ? a : -a) * 0.75 })
+      holder.position.y = Math.abs(Math.cos(phase)) * 0.07 * k
     } else {
-      // 뼈대가 없는 모델: 좌우로 기우뚱하며 걷는 느낌만
-      holder.rotation.z = Math.sin(phase) * 0.09 * k
-      holder.position.y = Math.abs(Math.sin(phase)) * 0.14 * k
+      // 팔다리가 짧은 로봇: 둥실둥실 떠서 이동
+      holder.rotation.z = Math.sin(phase) * 0.08 * k
+      holder.position.y = 0.12 * k + Math.abs(Math.sin(phase)) * 0.14 * k
     }
     return
   }
