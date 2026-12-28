@@ -12,6 +12,7 @@ import { GAME_ROADS, GAME_TREES, OX_FIELD, OX_O, OX_X, WORLD } from '../data/cam
  * - 지도 좌표 10 = 3D 거리 1. 지도의 아래쪽(y가 큰 쪽)이 카메라 쪽(+Z)이다.
  */
 const S = 0.1
+const _tmpV = new THREE.Vector3()
 
 export type Pick3D = { kind: 'ground'; x: number; y: number } | { kind: 'door' | 'npc' | 'spot'; id: string }
 
@@ -522,11 +523,22 @@ export default function City3D(props: City3DProps) {
     oMark.rotation.x = -Math.PI / 2
     scene.add(oMark)
     for (const r of [Math.PI / 4, -Math.PI / 4]) { const bar = mesh(new THREE.BoxGeometry(12.5, 0.5, 1.8), std('#e11d48'), (OX_X.x + OX_X.w / 2) * S, 0.3, (OX_X.y + OX_X.h / 2) * S, false); bar.rotation.y = r; scene.add(bar) }
-    for (const x of [540, 660]) scene.add(mesh(new THREE.CylinderGeometry(0.35, 0.35, 9, 10), std('#9b8af0'), x * S, 4.5, 80))
-    scene.add(mesh(new THREE.BoxGeometry(14, 2.6, 0.6), std('#9b8af0'), 60, 8.6, 80))
-    const gate = label('🎮 게임 거리', { bg: 'rgba(0,0,0,0)', fg: '#ffffff', h: 2.2 })
-    gate.position.set(60, 8.6, 80.5)
-    scene.add(gate)
+    // 입구 문: 기둥 두 개 위에 간판을 얹은 아치. 글자는 간판 앞뒤 면에 붙여서 어느 쪽에서 봐도 떠 보이지 않게 한다. 시야를 가릴 때는 숨긴다
+    const gateG = new THREE.Group()
+    scene.add(gateG)
+    for (const x of [515, 685]) {
+      gateG.add(mesh(new THREE.CylinderGeometry(0.6, 0.7, 11, 14), std('#7c6ae0'), x * S, 5.5, 80))
+      gateG.add(mesh(new THREE.SphereGeometry(0.95, 14, 10), std('#ffd84d'), x * S, 13.6, 80))
+    }
+    gateG.add(mesh(new THREE.BoxGeometry(19.4, 3.6, 0.9), std('#7c6ae0'), 60, 11.6, 80))
+    const gate = label('🎮 게임 거리', { bg: 'rgba(0,0,0,0)', fg: '#ffffff', h: 2.6 })
+    const gateMat = new THREE.MeshBasicMaterial({ map: gate.material.map, transparent: true })
+    for (const dir of [1, -1]) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(gate.scale.x, gate.scale.y), gateMat)
+      face.position.set(60, 11.6, 80 + dir * 0.47)
+      if (dir < 0) face.rotation.y = Math.PI
+      gateG.add(face)
+    }
 
     // 도시 풍경: 걸어 다니는 구역 바깥의 건물들 (들어갈 수는 없다)
     let seed = 7
@@ -747,15 +759,20 @@ export default function City3D(props: City3DProps) {
         }
         return false
       }
+      const tmpV = _tmpV
       for (const tw of towers) tw.g.visible = !between(tw.x, tw.z, tw.w, tw.d, tw.h)
+      gateG.visible = !between(60, 80, 21, 2, 14)   // 카메라와 캐릭터 사이에 입구 문이 끼면 숨긴다
       for (const g of d.fade) {
         const u = g.userData
         const hide = between(u.cx, u.cz, u.w, u.d, 10)
+        // 간판이 카메라 코앞에 오면 화면을 다 가리므로 숨긴다
+        if (!u.signs) { u.signs = []; g.traverse((o) => { if ((o as THREE.Sprite).isSprite) u.signs.push(o) }) }
+        for (const sp of u.signs as THREE.Object3D[]) sp.visible = !hide && sp.getWorldPosition(tmpV).distanceTo(camera.position) > 17
         if (hide === u.faded) continue
         u.faded = hide
         g.traverse((o) => {
           const mt = (o as THREE.Mesh).material as THREE.Material | undefined
-          if ((o as THREE.Sprite).isSprite) { o.visible = !hide; return }
+          if ((o as THREE.Sprite).isSprite) return
           if (!mt) return
           mt.transparent = hide; mt.opacity = hide ? 0.22 : 1; mt.depthWrite = !hide; mt.needsUpdate = true
         })
