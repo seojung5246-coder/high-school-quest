@@ -14,7 +14,7 @@ export function Modal({ children, onClose, wide }: { children: ReactNode; onClos
   }, [onClose])
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-3" onClick={onClose}>
-      <div className={`clay anim-pop max-h-[92vh] w-full overflow-auto p-5 sm:p-7 ${wide ? 'max-w-3xl' : 'max-w-md'}`} onClick={(e) => e.stopPropagation()}>
+      <div className={`clay anim-pop max-h-[92dvh] w-full overflow-auto p-5 sm:p-7 ${wide ? 'max-w-3xl' : 'max-w-md'}`} onClick={(e) => e.stopPropagation()}>
         {children}
       </div>
     </div>

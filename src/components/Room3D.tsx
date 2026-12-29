@@ -233,7 +233,7 @@ export default function Room3D(props: Room3DProps) {
   return (
     <>
       <div ref={host} className="absolute inset-0" aria-label={`${props.title} 안. 활동 코너를 누르면 걸어갑니다`} />
-      <div className="pointer-events-none absolute inset-x-0 top-3 text-center"><span className="rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-navy-700">{props.icon} {props.title} 안 · 활동을 골라요</span></div>
+      <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center pl-[5.5rem] pr-12 sm:pr-28"><span className="max-w-full truncate rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-navy-700">{props.icon} {props.title} 안<span className="hidden sm:inline"> · 활동을 골라요</span></span></div>
       <button onClick={props.onExit} className="absolute left-3 top-3 rounded-full border-0 bg-white/90 px-3 py-1 text-xs font-bold text-navy-700">← 밖으로</button>
       {/* 걷지 않고도 고를 수 있는 목록 */}
       <div className="absolute inset-x-3 top-11 flex flex-wrap justify-center gap-1.5">

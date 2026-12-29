@@ -54,6 +54,16 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
     document.addEventListener('fullscreenchange', onFs)
     return () => document.removeEventListener('fullscreenchange', onFs)
   }, [])
+  // 기기를 돌리거나 게임이 시작되면 게임 칸이 화면 가운데에 오도록 맞춘다
+  useEffect(() => {
+    const fit = () => setTimeout(() => { if (!document.fullscreenElement) frame.current?.scrollIntoView({ block: 'center' }) }, 300)
+    fit()
+    window.addEventListener('orientationchange', fit)
+    let w = window.innerWidth
+    const onSize = () => { if (window.innerWidth !== w) { w = window.innerWidth; fit() } }
+    window.addEventListener('resize', onSize)
+    return () => { window.removeEventListener('orientationchange', fit); window.removeEventListener('resize', onSize) }
+  }, [])
   const pad = useRef({ x: 0, y: 0 })
   const jump = useRef(false)
   const endRef = useRef(onEnd)
@@ -1222,7 +1232,7 @@ export default function Play3D({ type, char, name, onEnd }: { type: Type3D; char
   const btn = BTN[type] ?? '점프'
   return (
     <div className="mt-2">
-      <div ref={frame} className={full && !document.fullscreenElement ? 'fixed inset-0 z-[60] overflow-hidden' : 'relative w-full overflow-hidden rounded-2xl'} style={{ height: full ? '100dvh' : 'min(62vh, 520px)', background: '#9fd8ff' }}>
+      <div ref={frame} className={full && !document.fullscreenElement ? 'fixed inset-0 z-[60] overflow-hidden' : 'relative h-[min(62dvh,520px)] w-full overflow-hidden rounded-2xl [@media(max-height:560px)]:h-[calc(92dvh-3.5rem)]'} style={{ height: full ? '100dvh' : undefined, background: '#9fd8ff' }}>
         <div ref={host} className="absolute inset-0" />
         <button onClick={toggleFull} aria-pressed={full} className="absolute right-2 top-11 z-10 rounded-full border-0 bg-navy-900/80 px-3 py-1.5 text-xs font-bold text-white">{full ? '✕ 전체 화면 끝내기' : '⛶ 전체 화면'}</button>
         <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap justify-between gap-1 text-sm font-black">

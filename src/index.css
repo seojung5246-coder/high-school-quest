@@ -32,6 +32,10 @@ body {
     var(--color-ivory);
   background-attachment: fixed;
   min-height: 100vh;
+  min-height: 100dvh;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-x: hidden;
   word-break: keep-all;
 }
 button { cursor: pointer; font-family: inherit; }
