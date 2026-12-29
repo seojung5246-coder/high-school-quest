@@ -375,6 +375,9 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
   const fitH = Math.max(240, vh - headH - 10)
   const boxH = full ? vh : Math.min(fitH, three ? Math.max(380, Math.min(680, vh * 0.72)) : Math.min(H * scale, Math.max(320, vh * 0.7)))
   const coarse = useMemo(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer:coarse)').matches, [])
+  // 손으로 누르는 기기(휴대폰·태블릿)인지, 지금 화면이 가로로 넓은지
+  const touch = coarse || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) || (typeof window !== 'undefined' && 'ontouchstart' in window)
+  const wide = typeof window !== 'undefined' && window.innerWidth > window.innerHeight
   const viewW = cw / scale, viewH = boxH / scale
   const camX = Math.max(0, Math.min(W - viewW, pos.x - viewW / 2))
   const camY = Math.max(0, Math.min(H - viewH, pos.y - viewH / 2))
@@ -631,7 +634,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
             {three && !inside && <button onClick={() => { play('click'); setMapOpen(true) }} title="도시 전체 지도 보기" className="rounded-full border-0 bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">🗺️ 지도</button>}
             {three && !inside && low && <div className="flex items-center gap-1">{emotes}</div>}
             {!inside && <div className="ml-auto rounded-full bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">🧭 탐험 {explored}/{exploreMax} · ⭐ {cp.coins.length}/{COINS.length}</div>}
-            {coarse && !full && cw < vh && <button onClick={() => { play('click'); turnWide() }} title="화면을 가로로 눕혀 크게 보기" className="rounded-full border-0 bg-mint-500 px-3 py-1 text-xs font-black text-navy-950">🔄 가로로 보기</button>}
+            {touch && !wide && <button onClick={() => { play('click'); turnWide() }} title="화면을 가로로 눕혀 크게 보기" className="rounded-full border-0 bg-mint-500 px-3 py-1 text-xs font-black text-navy-950">🔄 가로로 보기</button>}
             <button onClick={() => { play('click'); toggleFull() }} aria-pressed={full} aria-label={full ? '전체 화면 끝내기' : '전체 화면으로 보기'} title={full ? '전체 화면 끝내기' : '전체 화면으로 보기'} className="rounded-full border-0 bg-navy-900/80 px-3 py-1 text-xs font-bold text-white">{full ? '✕' : '⛶'}<span className={inside ? 'hidden sm:inline' : 'hidden min-[430px]:inline'}>{full ? ' 전체 화면 끝내기' : ' 전체 화면'}</span></button>
           </div>
           {ox && (

@@ -36,5 +36,9 @@ createRoot(document.getElementById('root')!).render(
 
 // 앱으로 설치했을 때 인터넷 없이도 열리도록 저장 기능을 켠다 (개발 중에는 켜지 않는다)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
+  // 새 버전이 올라오면 한 번 자동으로 새로 고쳐서, 예전 화면이 남아 있지 않게 한다
+  const had = !!navigator.serviceWorker.controller
+  let done = false
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done) { done = true; location.reload() } })
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').then((r) => r.update()).catch(() => {}) })
 }
