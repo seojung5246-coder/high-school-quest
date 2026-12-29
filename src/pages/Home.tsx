@@ -5,6 +5,7 @@ import type { CharId } from '../types'
 import { Bar, Modal } from '../components/ui'
 import { Arcade } from '../components/Arcade'
 import { play } from '../lib/sound'
+import { InstallApp } from '../components/InstallApp'
 import { useState } from 'react'
 import CampusMap from './Campus'
 
@@ -105,6 +106,7 @@ export default function Home() {
         <span>💾 활동 내용은 자동으로 저장돼요. 새로고침해도 이어서 할 수 있어요.</span>
         <button className="border-0 bg-transparent font-bold text-navy-500 underline" onClick={() => go('admin')}>강사용 화면</button>
       </div>
+      <div className="mt-5 text-center"><InstallApp /></div>
       {edit && (
         <Modal wide onClose={() => setEdit(null)}>
           <h3 className="text-center text-xl font-black">✏️ 캐릭터·이름 바꾸기</h3>

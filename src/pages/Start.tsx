@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import { Character, CHAR_NAMES, CHAR_IDS, CHAR_KIND, charSrc } from '../components/Character'
 import type { CharId } from '../types'
 import { play } from '../lib/sound'
+import { InstallApp } from '../components/InstallApp'
 
 const CHARS = CHAR_IDS
 
@@ -61,6 +62,7 @@ export default function Start() {
         <button className="btn btn-mint mt-6 w-full py-4 text-xl" disabled={!ready} onClick={start}>🚀 탐험 시작하기</button>
         <p className="mt-3 text-center text-sm text-navy-500">입력한 내용은 이 기기 안에만 저장되고, 외부로 전송되지 않아요.</p>
       </section>
+      <div className="mt-4 text-center"><InstallApp /></div>
       <div className="mt-4 text-center"><button className="border-0 bg-transparent text-sm font-bold text-navy-500 underline" onClick={() => go('admin')}>강사용 화면</button></div>
     </main>
   )
