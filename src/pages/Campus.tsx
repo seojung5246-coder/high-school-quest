@@ -116,13 +116,28 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
   const [far, setFar] = useState(false)
   // 전체 화면: 지도 칸을 화면 가득 키우고, 가능한 기기에서는 브라우저 주소창도 숨긴다
   const [full, setFull] = useState(false)
+  const toastRef = useRef<(m: string) => void>(() => {})
   const toggleFull = () => {
     if (!full) { setFull(true); document.documentElement.requestFullscreen?.().catch(() => {}) }
-    else { setFull(false); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) }
+    else { setFull(false); unlockTurn(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) }
+  }
+  // 가로로 보기: 세로로 든 휴대폰에서도 화면을 가로로 눕혀 크게 본다. 기기가 허용할 때만 되고(안드로이드), 안 되면 방법을 알려 준다
+  type Turn = { lock?: (o: string) => Promise<void>; unlock?: () => void }
+  const unlockTurn = () => { try { (screen.orientation as unknown as Turn | undefined)?.unlock?.() } catch { /* 지원하지 않는 기기 */ } }
+  const turnWide = async () => {
+    setFull(true)
+    try {
+      await document.documentElement.requestFullscreen?.()
+      const o = screen.orientation as unknown as Turn | undefined
+      if (!o?.lock) throw new Error('no lock')
+      await o.lock('landscape')
+    } catch {
+      toastRef.current('이 기기는 자동으로 눕힐 수 없어요. 화면 자동 회전을 켜고 기기를 가로로 돌려 주세요')
+    }
   }
   useEffect(() => {
     if (!full) return
-    const onFs = () => { if (!document.fullscreenElement) setFull(false) }
+    const onFs = () => { if (!document.fullscreenElement) { setFull(false); unlockTurn() } }
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement) setFull(false) }
     document.addEventListener('fullscreenchange', onFs)
     window.addEventListener('keydown', onKey)
@@ -147,6 +162,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
   const insideRef = useRef(false)
   insideRef.current = !!inside
   const { s, set, xp, isOpen, go, toast, award, celebrate } = useStore()
+  toastRef.current = toast
   const oxActive = useRef(false)
   const oxNextRef = useRef<(() => void) | null>(null)
   const [talk, setTalk] = useState<Npc | null>(null)
@@ -615,6 +631,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
             {three && !inside && <button onClick={() => { play('click'); setMapOpen(true) }} title="도시 전체 지도 보기" className="rounded-full border-0 bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">🗺️ 지도</button>}
             {three && !inside && low && <div className="flex items-center gap-1">{emotes}</div>}
             {!inside && <div className="ml-auto rounded-full bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">🧭 탐험 {explored}/{exploreMax} · ⭐ {cp.coins.length}/{COINS.length}</div>}
+            {coarse && !full && cw < vh && <button onClick={() => { play('click'); turnWide() }} title="화면을 가로로 눕혀 크게 보기" className="rounded-full border-0 bg-mint-500 px-3 py-1 text-xs font-black text-navy-950">🔄 가로로 보기</button>}
             <button onClick={() => { play('click'); toggleFull() }} aria-pressed={full} aria-label={full ? '전체 화면 끝내기' : '전체 화면으로 보기'} title={full ? '전체 화면 끝내기' : '전체 화면으로 보기'} className="rounded-full border-0 bg-navy-900/80 px-3 py-1 text-xs font-bold text-white">{full ? '✕' : '⛶'}<span className={inside ? 'hidden sm:inline' : 'hidden min-[430px]:inline'}>{full ? ' 전체 화면 끝내기' : ' 전체 화면'}</span></button>
           </div>
           {ox && (
