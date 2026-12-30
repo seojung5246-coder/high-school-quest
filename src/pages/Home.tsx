@@ -17,6 +17,7 @@ export default function Home() {
   type HomeView = 'city' | 'map' | 'cards'
   const [mode, setMode] = useState<HomeView>(() => { const v = localStorage.getItem('hsq.homeView2'); return v === 'cards' || v === 'map' ? v : 'city' })
   const [arcade, setArcade] = useState(false)
+  const [info, setInfo] = useState(false)
   // 캐릭터·이름 바꾸기: 진행 기록(XP·배지·미션)은 그대로 두고 프로필만 고친다
   const [edit, setEdit] = useState<null | { school: string; grade: string; name: string; char: CharId }>(null)
   const saveEdit = () => {
@@ -29,51 +30,27 @@ export default function Home() {
 
   return (
     <main className="mx-auto max-w-6xl px-3 pb-12 pt-5">
-      <section className="clay-dark grid gap-4 p-5 sm:grid-cols-[auto_1fr] sm:p-6">
-        <div className="flex items-center gap-4">
-          <div className="rounded-3xl bg-white/10 p-2"><Character id={p.char} size={110} level={lv.lv} className="anim-float" /></div>
-          <div>
-            <div className="text-sm text-navy-300">{[p.school, p.grade].filter(Boolean).join(' · ')}</div>
-            <div className="text-2xl font-black">{p.name}</div>
-            <div className="mt-1 inline-block rounded-full bg-mint-500 px-3 py-0.5 text-sm font-black text-navy-950">Lv.{lv.lv} {lv.name}</div>
-            <div className="mt-1 text-xs text-navy-300">함께하는 캐릭터: {CHAR_NAMES[p.char]}</div>
-            <button className="mt-1.5 rounded-full border-0 bg-white/15 px-3 py-1 text-xs font-bold text-white" onClick={() => { play('click'); setEdit({ school: p.school ?? '', grade: p.grade, name: p.name, char: p.char }) }}>✏️ 캐릭터·이름 바꾸기</button>
-          </div>
+      {/* 한 줄 요약: 자세한 점수·배지·설정은 내 정보 창에 모아 둔다 */}
+      <section className="clay-dark flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 sm:px-4">
+        <button className="flex min-w-0 items-center gap-2.5 border-0 bg-transparent p-0 text-left text-white" onClick={() => { play('click'); setInfo(true) }} aria-label="내 정보 열기">
+          <span className="shrink-0 rounded-2xl bg-white/10 p-1"><Character id={p.char} size={48} level={lv.lv} /></span>
+          <span className="min-w-0">
+            <b className="block truncate text-lg leading-tight">{p.name}</b>
+            <span className="text-xs font-bold text-mint-300">Lv.{lv.lv} {lv.name} · 내 정보 ›</span>
+          </span>
+        </button>
+        <div className="min-w-[9rem] flex-1">
+          <div className="flex justify-between text-xs font-bold"><span>미션 {doneCount} / 6</span><span className="text-mint-300">{xp} XP</span></div>
+          <div className="mt-1"><Bar value={doneCount} max={6} dark /></div>
         </div>
-        <div className="grid content-center gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl bg-white/10 p-3">
-            <div className="flex justify-between text-sm font-bold"><span>전체 진행률</span><span>{Math.round((doneCount / 6) * 100)}%</span></div>
-            <div className="mt-2"><Bar value={doneCount} max={6} dark /></div>
-            <div className="mt-1 text-xs text-navy-300">미션 {doneCount} / 6 완료</div>
-          </div>
-          <div className="rounded-2xl bg-white/10 p-3">
-            <div className="flex justify-between text-sm font-bold"><span>획득 점수</span><span className="text-mint-300">{xp} XP</span></div>
-            <div className="mt-2"><Bar value={xp - lv.base} max={(lv.next ?? xp) - lv.base || 1} color="var(--color-lav-300)" dark /></div>
-            <div className="mt-1 text-xs text-navy-300">{lv.next ? `다음 레벨까지 ${lv.next - xp} XP` : '최고 레벨 달성!'}</div>
-          </div>
-          <div className="rounded-2xl bg-white/10 p-3">
-            <div className="text-sm font-bold">획득 배지 {s.badges.length} / 6</div>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {MISSIONS.map((m) => <span key={m.id} title={m.badge} className={`flex h-9 w-9 items-center justify-center rounded-xl text-xl ${s.badges.includes(m.badge) ? 'bg-white anim-pop' : 'bg-white/10 opacity-40 grayscale'}`}>{m.badgeIcon}</span>)}
-            </div>
-          </div>
-        </div>
+        {nextMission && <button className="btn btn-mint btn-sm" onClick={() => go(nextMission.id)}>👉 미션 {nextMission.no} 시작</button>}
       </section>
 
-      {nextMission && (
-        <button onClick={() => go(nextMission.id)} className="clay mt-4 flex w-full items-center gap-3 border-0 p-4 text-left">
-          <span className="text-3xl">👉</span>
-          <span className="flex-1"><b className="block text-lg">다음 도전: MISSION {nextMission.no} {nextMission.title}</b><span className="text-navy-500">{nextMission.goal}</span></span>
-          <span className="btn btn-mint btn-sm">시작</span>
-        </button>
-      )}
-
-      <div className="mb-3 mt-6 flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-2xl font-black">{mode === 'city' ? '3D 도시' : mode === 'map' ? '캠퍼스 맵' : '미션 카드'}</h2>
-        <button className={`chip ${mode === 'city' ? 'on' : ''}`} aria-pressed={mode === 'city'} onClick={() => pick('city')}>🏙️ 3D 도시</button>
-        <button className={`chip ${mode === 'map' ? 'on' : ''}`} aria-pressed={mode === 'map'} onClick={() => pick('map')}>🗺️ 2D 지도</button>
-        <button className={`chip ${mode === 'cards' ? 'on' : ''}`} aria-pressed={mode === 'cards'} onClick={() => pick('cards')}>🃏 미션 카드</button>
-        <button className="chip" onClick={() => { play('click'); setArcade(true) }}>🕹️ 오락실 {MISSIONS.filter((m) => s.done[m.id]).length * 6}/36</button>
+      <div className="mb-2 mt-3 flex flex-wrap items-center gap-1.5 max-sm:[&_.chip]:px-3">
+        <button className={`chip ${mode === 'city' ? 'on' : ''}`} aria-pressed={mode === 'city'} onClick={() => pick('city')}><span className="hidden sm:inline">🏙️ </span>3D 도시</button>
+        <button className={`chip ${mode === 'map' ? 'on' : ''}`} aria-pressed={mode === 'map'} onClick={() => pick('map')}><span className="hidden sm:inline">🗺️ </span>2D 지도</button>
+        <button className={`chip ${mode === 'cards' ? 'on' : ''}`} aria-pressed={mode === 'cards'} onClick={() => pick('cards')}><span className="hidden sm:inline">🃏 미션 </span>카드</button>
+        <button className="chip ml-auto" onClick={() => { play('click'); setArcade(true) }}>🕹️<span className="hidden sm:inline"> 오락실</span> {MISSIONS.filter((m) => s.done[m.id]).length * 6}/36</button>
       </div>
       {arcade && <Modal wide onClose={() => setArcade(false)}><Arcade /><button className="btn btn-navy mt-4 w-full" onClick={() => setArcade(false)}>닫기</button></Modal>}
       {mode !== 'cards' ? <CampusMap key={mode + p.char + p.name} three={mode === 'city'} onNo3D={() => pick('map')} /> : (
@@ -102,11 +79,40 @@ export default function Home() {
       </div>
       )}
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-2 text-sm text-navy-500">
-        <span>💾 활동 내용은 자동으로 저장돼요. 새로고침해도 이어서 할 수 있어요.</span>
-        <button className="border-0 bg-transparent font-bold text-navy-500 underline" onClick={() => go('admin')}>강사용 화면</button>
-      </div>
-      <div className="mt-5 text-center"><InstallApp /></div>
+      {info && (
+        <Modal onClose={() => setInfo(false)}>
+          <div className="flex items-center gap-3">
+            <Character id={p.char} size={96} level={lv.lv} />
+            <div className="min-w-0">
+              <div className="text-sm text-navy-500">{[p.school, p.grade].filter(Boolean).join(' · ')}</div>
+              <div className="truncate text-2xl font-black">{p.name}</div>
+              <div className="mt-1 inline-block rounded-full bg-mint-500 px-3 py-0.5 text-sm font-black text-navy-950">Lv.{lv.lv} {lv.name}</div>
+              <div className="mt-1 text-xs text-navy-500">함께하는 캐릭터: {CHAR_NAMES[p.char]}</div>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-3">
+            <div>
+              <div className="flex justify-between text-sm font-bold"><span>전체 진행률</span><span>미션 {doneCount} / 6</span></div>
+              <div className="mt-1"><Bar value={doneCount} max={6} /></div>
+            </div>
+            <div>
+              <div className="flex justify-between text-sm font-bold"><span>획득 점수 {xp} XP</span><span className="font-normal text-navy-500">{lv.next ? `다음 레벨까지 ${lv.next - xp} XP` : '최고 레벨 달성!'}</span></div>
+              <div className="mt-1"><Bar value={xp - lv.base} max={(lv.next ?? xp) - lv.base || 1} color="var(--color-lav-300)" /></div>
+            </div>
+            <div>
+              <div className="text-sm font-bold">획득 배지 {s.badges.length} / 6</div>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {MISSIONS.map((m) => <span key={m.id} title={m.badge} className={`flex h-10 w-10 items-center justify-center rounded-xl bg-navy-100 text-xl ${s.badges.includes(m.badge) ? '' : 'opacity-40 grayscale'}`}>{m.badgeIcon}</span>)}
+              </div>
+            </div>
+          </div>
+          <button className="btn btn-ghost mt-4 w-full" onClick={() => { play('click'); setInfo(false); setEdit({ school: p.school ?? '', grade: p.grade, name: p.name, char: p.char }) }}>✏️ 캐릭터·이름 바꾸기</button>
+          <div className="mt-2 text-center"><InstallApp /></div>
+          <p className="mt-3 text-center text-xs text-navy-500">💾 활동 내용은 이 기기에 자동으로 저장돼요.</p>
+          <button className="btn btn-navy mt-3 w-full" onClick={() => setInfo(false)}>닫기</button>
+          <div className="mt-2 text-center"><button className="border-0 bg-transparent text-xs font-bold text-navy-500 underline" onClick={() => go('admin')}>강사용 화면</button></div>
+        </Modal>
+      )}
       {edit && (
         <Modal wide onClose={() => setEdit(null)}>
           <h3 className="text-center text-xl font-black">✏️ 캐릭터·이름 바꾸기</h3>

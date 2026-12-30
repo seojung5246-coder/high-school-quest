@@ -167,6 +167,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
   const oxNextRef = useRef<(() => void) | null>(null)
   const [talk, setTalk] = useState<Npc | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
+  const [emoOpen, setEmoOpen] = useState(false)
   const [look, setLook] = useState<Spot | null>(null)
   const cp = s.campus
   const box = useRef<HTMLDivElement>(null)
@@ -629,13 +630,13 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
         </div>
         {/* 위쪽 버튼 묶음: 위에서부터 차례로 놓여서, 화면이 좁거나 낮아도 서로 겹치지 않는다 */}
         <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-col gap-1.5 [&_button]:pointer-events-auto">
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            {three && !inside && <button onClick={() => { play('click'); setFar(!far) }} className="rounded-full border-0 bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">{far ? '🔍 가까이 보기' : '🔭 멀리 보기'}</button>}
-            {three && !inside && <button onClick={() => { play('click'); setMapOpen(true) }} title="도시 전체 지도 보기" className="rounded-full border-0 bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">🗺️ 지도</button>}
-            {three && !inside && low && <div className="flex items-center gap-1">{emotes}</div>}
-            {!inside && <div className="ml-auto rounded-full bg-white/85 px-3 py-1 text-xs font-bold text-navy-700">🧭 탐험 {explored}/{exploreMax} · ⭐ {cp.coins.length}/{COINS.length}</div>}
-            {touch && !wide && <button onClick={() => { play('click'); turnWide() }} title="화면을 가로로 눕혀 크게 보기" className="rounded-full border-0 bg-mint-500 px-3 py-1 text-xs font-black text-navy-950">🔄 가로로 보기</button>}
-            <button onClick={() => { play('click'); toggleFull() }} aria-pressed={full} aria-label={full ? '전체 화면 끝내기' : '전체 화면으로 보기'} title={full ? '전체 화면 끝내기' : '전체 화면으로 보기'} className="rounded-full border-0 bg-navy-900/80 px-3 py-1 text-xs font-bold text-white">{full ? '✕' : '⛶'}<span className={inside ? 'hidden sm:inline' : 'hidden min-[430px]:inline'}>{full ? ' 전체 화면 끝내기' : ' 전체 화면'}</span></button>
+          <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5">
+            {three && !inside && <button onClick={() => { play('click'); setFar(!far) }} aria-label={far ? '가까이 보기' : '멀리 보기'} title={far ? '가까이 보기' : '멀리 보기'} className="rounded-full border-0 bg-white/85 px-2 py-1 text-xs sm:px-3 font-bold text-navy-700">{far ? '🔍' : '🔭'}<span className="hidden sm:inline">{far ? ' 가까이' : ' 멀리'}</span></button>}
+            {three && !inside && <button onClick={() => { play('click'); setMapOpen(true) }} aria-label="도시 전체 지도 보기" title="도시 전체 지도 보기" className="rounded-full border-0 bg-white/85 px-2 py-1 text-xs sm:px-3 font-bold text-navy-700">🗺️<span className="hidden sm:inline"> 지도</span></button>}
+            {three && !inside && <button aria-pressed={emoOpen} aria-label="동작 버튼 열기/닫기" title="달리기·인사·춤·점프" onClick={() => { play('click'); setEmoOpen(!emoOpen) }} className={`rounded-full border-0 px-2 py-1 text-xs sm:px-3 font-bold ${emoOpen || runOn ? 'bg-mint-500 text-navy-950' : 'bg-white/85 text-navy-700'}`}>😀<span className="hidden sm:inline"> 동작</span></button>}
+            {!inside && <div className="ml-auto rounded-full bg-white/85 px-2 py-1 text-xs sm:px-3 font-bold text-navy-700">🧭 {explored}/{exploreMax}<span className="hidden min-[430px]:inline"> · ⭐ {cp.coins.length}/{COINS.length}</span></div>}
+            {touch && !wide && <button onClick={() => { play('click'); turnWide() }} title="화면을 가로로 눕혀 크게 보기" className="rounded-full border-0 bg-mint-500 px-2 py-1 text-xs sm:px-3 font-black text-navy-950">🔄 가로</button>}
+            <button onClick={() => { play('click'); toggleFull() }} aria-pressed={full} aria-label={full ? '전체 화면 끝내기' : '전체 화면으로 보기'} title={full ? '전체 화면 끝내기' : '전체 화면으로 보기'} className="rounded-full border-0 bg-navy-900/80 px-2 py-1 text-xs sm:px-3 font-bold text-white">{full ? '✕' : '⛶'}<span className="hidden sm:inline">{full ? ' 끝내기' : ' 전체 화면'}</span></button>
           </div>
           {ox && (
             <div className="clay anim-rise pointer-events-auto mx-auto w-full max-w-xl p-3 text-center" role="status">
@@ -656,10 +657,10 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
               {quest ? (
                 <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-2xl bg-navy-900/85 py-1.5 pl-3 pr-1.5 text-white shadow-lg">
                   <button className="min-w-0 border-0 bg-transparent p-0 text-left text-white" onClick={() => { play('click'); walkThen(quest.at, quest.run) }} title="누르면 그곳으로 걸어가요">
-                    <span className="block text-[11px] font-black text-mint-300">📍 지금 할 일 {qi + 1} / {quests.length} · 누르면 걸어가요</span>
+                    <span className="block text-[11px] font-black text-mint-300">📍 할 일 {qi + 1} / {quests.length}</span>
                     <span className="block text-sm font-black leading-tight">{quest.text}</span>
                   </button>
-                  <button aria-pressed={guide} className="shrink-0 rounded-xl border-0 bg-white/15 px-2 py-1.5 text-xs font-bold text-white" onClick={() => { const v = !guide; setGuide(v); localStorage.setItem('hsq.guide', v ? 'on' : 'off') }}>{guide ? '화살표 끄기' : '화살표 켜기'}</button>
+                  <button aria-pressed={guide} aria-label={guide ? '길 안내 화살표 끄기' : '길 안내 화살표 켜기'} title={guide ? '길 안내 화살표 끄기' : '길 안내 화살표 켜기'} className="shrink-0 rounded-xl border-0 bg-white/15 px-2 py-1.5 text-xs font-bold text-white" onClick={() => { const v = !guide; setGuide(v); localStorage.setItem('hsq.guide', v ? 'on' : 'off') }}><span className={guide ? '' : 'opacity-40'}>➤</span></button>
                 </div>
               ) : <div className="rounded-2xl bg-mint-500 px-3 py-1.5 text-sm font-black text-navy-950 shadow-lg">🎉 도시의 할 일을 모두 끝냈어요!</div>}
             </div>
@@ -674,7 +675,7 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
               {isOpen(near!) ? `🚪 ${SPOTS[near!].name} 들어가기` : `🔒 ${SPOTS[near!].name} (잠김)`}
             </button>
           )}
-          {three && !inside && !low && <div className="flex flex-wrap items-center gap-1 self-start">{emotes}</div>}
+          {three && !inside && emoOpen && <div className="flex flex-wrap items-center gap-1 self-start">{emotes}</div>}
         </div>
         {!coarse && !inside && !ox && !nearM && (nearNpc || nearSpot) && (
           <button onClick={act} className="btn btn-mint anim-pop absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap px-5 py-3 text-lg">
