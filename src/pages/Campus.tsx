@@ -168,6 +168,8 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
   const [talk, setTalk] = useState<Npc | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
   const [emoOpen, setEmoOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(false)
   const [look, setLook] = useState<Spot | null>(null)
   const cp = s.campus
   const box = useRef<HTMLDivElement>(null)
@@ -688,27 +690,54 @@ export default function CampusMap({ three = false, onNo3D }: { three?: boolean; 
           </button>
         )}
       </div>
-      <p className="mt-2 text-sm text-navy-500">🎮 <b>이동</b>: 방향키(또는 W·A·S·D), 가고 싶은 곳·사람·건물 누르기, 화면의 방향 버튼 · <b>말 걸기·살펴보기·입장</b>: 가까이 가서 Enter 키 또는 화면의 버튼{three && <> · <b>시점 돌리기</b>: 화면 끌기(좌우로 돌리기, 위아래로 시선 높이), Q·E 키(좌우), R·F 키(위아래), 마우스 휠·두 손가락·Z·X 키·＋－ 버튼(확대·축소), 오른쪽 아래 버튼</>}</p>
+      <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+        <button className="chip" onClick={() => { play('click'); setHelpOpen(true) }}>❓ 조작법</button>
+        <button className="chip" onClick={() => { play('click'); setNoteOpen(true) }}>📒 탐험 수첩 {explored}/{exploreMax}</button>
+      </div>
 
-      {/* 탐험 수첩 */}
-      <section className="clay mt-3 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-lg font-black">🧭 캠퍼스 탐험 수첩</h3>
-          <span className="rounded-full bg-navy-100 px-3 py-1 text-sm font-bold">만난 사람 {cp.talked.length}/{NPCS.length} · 살펴본 곳 {cp.seen.length}/{SPOTS_TO_SEE.length} · 거리 게임 {GAME_IDS.filter(gameDone).length}/{GAME_IDS.length} · 별 조각 {cp.coins.length}/{COINS.length}</span>
-        </div>
-        <p className="text-sm text-navy-500">이름을 누르면 그곳으로 걸어가요. 사람들과 이야기하면 고등학교 생활의 힌트를 얻을 수 있어요. (순서도, 정답 수도 상관없어요)</p>
+      {helpOpen && (
+        <Modal onClose={() => setHelpOpen(false)}>
+          <h3 className="text-center text-xl font-black">❓ 조작법</h3>
+          <dl className="mt-3 grid gap-2 text-sm">
+            {([
+              ['🚶 이동', '방향키 또는 W·A·S·D · 가고 싶은 곳·사람·건물 누르기 · 화면의 방향 버튼'],
+              ['💬 말 걸기·살펴보기·입장', '가까이 가서 Enter 키 또는 화면에 뜨는 버튼'],
+              ...(three ? [
+                ['👀 시점 돌리기', '화면 끌기 · Q·E 키(좌우) · R·F 키(위아래) · 오른쪽 아래 버튼'],
+                ['🔍 확대·축소', '마우스 휠 · 두 손가락 벌리기 · Z·X 키 · ＋－ 버튼'],
+                ['😀 동작', '😀 버튼을 누르면 달리기·인사·춤·점프 (Shift, 1·2·3 키)'],
+              ] : []),
+            ] as [string, string][]).map(([k, v]) => (
+              <div key={k} className="rounded-2xl bg-ivory p-2.5"><dt className="font-black">{k}</dt><dd className="mt-0.5 text-navy-500">{v}</dd></div>
+            ))}
+          </dl>
+          <button className="btn btn-navy mt-4 w-full" onClick={() => setHelpOpen(false)}>닫기</button>
+        </Modal>
+      )}
+      {noteOpen && (
+        <Modal wide onClose={() => setNoteOpen(false)}>
+          <h3 className="text-center text-xl font-black">📒 캠퍼스 탐험 수첩</h3>
+          <div className="mt-2 grid grid-cols-2 gap-1.5 text-center text-sm font-bold sm:grid-cols-4">
+            <span className="rounded-2xl bg-navy-100 p-2">만난 사람<br />{cp.talked.length}/{NPCS.length}</span>
+            <span className="rounded-2xl bg-navy-100 p-2">살펴본 곳<br />{cp.seen.length}/{SPOTS_TO_SEE.length}</span>
+            <span className="rounded-2xl bg-navy-100 p-2">거리 게임<br />{GAME_IDS.filter(gameDone).length}/{GAME_IDS.length}</span>
+            <span className="rounded-2xl bg-navy-100 p-2">별 조각<br />{cp.coins.length}/{COINS.length}</span>
+          </div>
+        <p className="mt-2 text-sm text-navy-500">이름을 누르면 그곳으로 걸어가요. 사람들과 이야기하면 고등학교 생활의 힌트를 얻을 수 있어요. (순서도, 정답 수도 상관없어요)</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {NPCS.map((n) => {
             const done = cp.talked.includes(n.id)
-            return <button key={n.id} onClick={() => walkThen({ x: n.x + 48, y: n.y + 6 }, () => { play('click'); setTalk(n) })} className={`rounded-full border-0 px-3 py-1.5 text-sm font-bold ${done ? 'bg-mint-100 text-navy-800' : 'bg-white text-navy-800 shadow'}`}>{done ? '✓' : n.face} {n.name} <span className="font-normal text-navy-500">· {n.where}</span></button>
+            return <button key={n.id} onClick={() => { setNoteOpen(false); walkThen({ x: n.x + 48, y: n.y + 6 }, () => { play('click'); setTalk(n) }) }} className={`rounded-full border-0 px-3 py-1.5 text-sm font-bold ${done ? 'bg-mint-100 text-navy-800' : 'bg-white text-navy-800 shadow'}`}>{done ? '✓' : n.face} {n.name} <span className="font-normal text-navy-500">· {n.where}</span></button>
           })}
           {SPOTS_TO_SEE.map((p) => {
             const done = cp.seen.includes(p.id)
             const isGame = (GAME_IDS as readonly string[]).includes(p.id), fin = isGame ? gameDone(p.id) : done
-            return <button key={p.id} onClick={() => walkThen({ x: p.standX, y: p.standY }, () => openSpotRef.current(p))} className={`rounded-full border-0 px-3 py-1.5 text-sm font-bold ${fin ? 'bg-mint-100 text-navy-800' : 'bg-white text-navy-800 shadow'}`}>{fin ? '✓' : p.icon} {p.name} <span className="font-normal text-navy-500">· {p.where}</span></button>
+            return <button key={p.id} onClick={() => { setNoteOpen(false); walkThen({ x: p.standX, y: p.standY }, () => openSpotRef.current(p)) }} className={`rounded-full border-0 px-3 py-1.5 text-sm font-bold ${fin ? 'bg-mint-100 text-navy-800' : 'bg-white text-navy-800 shadow'}`}>{fin ? '✓' : p.icon} {p.name} <span className="font-normal text-navy-500">· {p.where}</span></button>
           })}
         </div>
-      </section>
+          <button className="btn btn-navy mt-4 w-full" onClick={() => setNoteOpen(false)}>닫기</button>
+        </Modal>
+      )}
 
       {mapOpen && (
         <Modal wide onClose={() => setMapOpen(false)}>
